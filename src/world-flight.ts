@@ -3,6 +3,8 @@ import { PORT_IDS, type PortId } from './data'
 import { wrapAngle, type Point } from './battle-model'
 import type { WeatherReport } from './weather'
 
+import type { PoliticalStanding, Skirmish } from './world-factions'
+import type { RaiderProfile } from './raiders'
 import { WORLD_PORTS } from './world-coordinates'
 import { clearIslets, isletCourse } from './world-islets'
 import { localPose, refreshLocalTraffic, persistentTrafficId, type LocalRun } from './world-locals'
@@ -119,9 +121,18 @@ export interface WorldTraffic {
   next: number
   mooring?: Point
   local?: LocalRun
+  registry?: PortId
+  riskBand?: number
+  purse?: number
+  raiderClass?: RaiderProfile['id']
+  wounds?: number
 }
 export interface WorldFlight {
   version: 1
+  standing?: PoliticalStanding
+  playerTarget?: string
+  skirmish?: Skirmish
+  quietUntil?: number
   seed: number
   origin: PortId
   destination: PortId

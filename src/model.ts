@@ -1,4 +1,5 @@
 import { bankPrizeGold, type HarborStores } from './harbor-stores'
+import type { PoliticalStanding, PoliticalDeed } from './world-factions'
 import { merchantShip } from './merchant-ships'
 import {
   startWorldPursuit,
@@ -105,7 +106,8 @@ export interface Voyage {
   prepaidDays?: number
   waypoint?: PortId | null
   hailed?: string
-  aggressor?: 'player'
+  aggressor?: 'player' | 'defense'
+  rescueFor?: string
   encounterId?: number
   battle?: BattleSnapshot
   prize?: PrizeTerms
@@ -113,6 +115,8 @@ export interface Voyage {
 }
 export interface GameState {
   version: 1
+  standing?: PoliticalStanding
+  politicalDeeds?: PoliticalDeed[]
   pirateSeed: number
   port: PortId
   day: number
