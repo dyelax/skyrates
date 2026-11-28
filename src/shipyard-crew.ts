@@ -1,3 +1,6 @@
+import { GOODS } from './data'
+import { prizeDutyOffer } from './prize-duty'
+import type { RegisteredPrize } from './prize-command'
 import type { Command, GameState } from './model'
 import { COMMAND_TRAINING, handLevel, officerOffer, type Preparation, type ServingHand } from './prize-command'
 import {
@@ -67,5 +70,44 @@ export function shipyardCrew(state: GameState, ui: CrewControls): string {
     sign +
     `<article class="sk-card"><h2>Wayfarer watch bill</h2><p>Completed jobs train the assigned crew. A specialty lesson advances one grade immediately. Coaching (${COMMAND_TRAINING.coaching} cr) doubles one sailor’s service XP on the next job.</p>${state.command.aboard.map(row).join('')}</article>` +
     spare
+  )
+}
+
+export function prizeDutyControls(state: GameState, ship: RegisteredPrize, ui: CrewControls): string {
+  const offer = prizeDutyOffer(ship)
+  if (!offer || !ship.captain) return ''
+  const duty = ship.duty
+  if (duty) {
+    const due = duty.started + 1
+    const reward = duty.crowns
+      ? duty.crowns + ' crowns'
+      : duty.crates + ' crates of ' + GOODS[ship.cargo.good].name.toLowerCase()
+    return (
+      '<p>' +
+      offer.title +
+      ' · ' +
+      (state.day < due ? 'Ready on day ' + due : 'Duty complete') +
+      '.</p>' +
+      (state.day >= due
+        ? ui.button('Collect ' + reward, () =>
+            ui.act({ type: 'prizeDuty', id: ship.id, order: 'settle', day: duty.started }),
+          )
+        : '')
+    )
+  }
+  const note = offer.enabled
+    ? 'Returns ' + offer.pay + ' here on day ' + (state.day + 1) + '.'
+    : 'Unload the prize to make room for recovered cargo.'
+  return (
+    '<p>' +
+    CREW_PROFILES[ship.captain.id].specialty +
+    ' ' +
+    offer.grade +
+    ' on this ship. ' +
+    note +
+    '</p>' +
+    ui.button(offer.title, () => ui.act({ type: 'prizeDuty', id: ship.id, order: 'start', day: state.day }), {
+      disabled: !offer.enabled,
+    })
   )
 }

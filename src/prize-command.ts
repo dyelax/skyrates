@@ -1,3 +1,4 @@
+import { commandGrade, type DutyCommand } from './prize-duty'
 import { factionName, shipIdentity } from './world-factions'
 import { registeredMerchant, type MerchantClass } from './merchant-ships'
 import { ABILITIES, GOOD_IDS, PORT_IDS, type AbilityId, type GoodId, type PortId } from './data'
@@ -39,6 +40,7 @@ export interface RegisteredPrize {
   hull: number
   commander: Commander
   captain?: ServingHand
+  duty?: {started:number;crates:number;crowns:number}
   cargo: PrizeManifest
 }
 export interface CommandRegister {
@@ -49,6 +51,7 @@ export interface CommandRegister {
 }
 
 export type PrizeCommand =
+  | DutyCommand
   | { type:'hireSailor'; sailor:SailorId }
   | { type:'trainSpecialty'; sailor:SailorId; fromGrade:number }
   | { type: 'prepareCommand'; course: Preparation; sailor?: SailorId }
@@ -115,7 +118,7 @@ export function handRecord(hand: ServingHand) {
     ? level === 3 ? 'Qualified for independent command.' : `First-mate service: ${hand.mateXP}/${COMMAND_TRAINING.roleXP} XP toward independent command.`
     : level >= 2 ? 'Watch leader. Eligible for the first-mate berth at Copperfall.' :
       `Deck service: ${hand.deckXP}/${COMMAND_TRAINING.roleXP} XP toward watch leader.`
-  return `${person.name} · ${role} · Level ${level}. ${person.trait} ${person.specialty} ${specialtyGrade(hand)}. Command ${person.command + level-1}. ${step}`
+  return `${person.name} · ${role} · Level ${level}. ${person.trait} ${person.specialty} ${commandGrade(hand)}${hand.role==='captain' ? ' on this ship' : ''}. Command ${person.command + level-1}. ${step}`
 }
 
 export function officerOffer(state: GameState, course: Preparation, sailor?: SailorId) {
@@ -236,6 +239,12 @@ export function validRegister(v:unknown, voyages:number, primary:AbilityId | nul
       !PORT_IDS.includes(p.port as PortId) || !Object.hasOwn(COMMANDER_NAMES,String(p.commander)) || !object(p.cargo) ||
       !GOOD_IDS.includes(p.cargo.good as GoodId) || !integer(p.cargo.quantity) || p.cargo.quantity > 10) return false
     if (p.commander === 'mate' ? !checkSailor(p.captain,true) : p.captain !== undefined) return false
+    if (p.duty!==undefined) {
+      const d=p.duty
+      if (!object(d) || !object(p.captain) || !integer(d.started) || d.started<1 ||
+        !integer(d.crates) || !integer(d.crowns) || d.crowns>16 || d.crates>3 || d.crowns+d.crates<1 ||
+        (p.captain.id==='paz' ? d.crowns!==0 || d.crates+p.cargo.quantity>10 : d.crates!==0)) return false
+    }
     const profile = prizeProfile(String(p.class))
     ids.add(p.id)
     return !!profile && typeof p.hull === 'number' && Number.isFinite(p.hull) && p.hull > 0 && p.hull <= profile.hull

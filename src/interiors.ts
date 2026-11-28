@@ -1,4 +1,4 @@
-import { shipyardCrew } from './shipyard-crew'
+import { prizeDutyControls, shipyardCrew } from './shipyard-crew'
 import { refitCard } from './shipyard-refits'
 import { prizeRoom, PRIZE_VALUE_PER_SPACE } from './harbor-stores'
 import { factionName, shipIdentity, homeRiskBand } from './world-factions'
@@ -316,7 +316,7 @@ function mooredPrizes(state: GameState, ui: Controls) {
     const profile = prizeProfile(ship.class)!
     const load = Math.min(ship.cargo.quantity,state.ship.hold-cargoUsed(state))
     const cargo = ship.cargo.quantity ? `${ship.cargo.quantity} × ${GOODS[ship.cargo.good].name}` : 'Empty hold'
-    return `<li><div><h3>${profile.name} · register ${ship.id}</h3><p>${ship.captain ? handRecord(ship.captain) : COMMANDER_NAMES[ship.commander]} · ${ship.hull.toFixed(1)} / ${profile.hull} hull · ${cargo}</p></div>
+    return `<li><div><h3>${profile.name} · register ${ship.id}</h3><p>${ship.captain ? handRecord(ship.captain) : COMMANDER_NAMES[ship.commander]} · ${ship.hull.toFixed(1)} / ${profile.hull} hull · ${cargo}</p>${prizeDutyControls(state,ship,ui)}</div>
       ${ship.cargo.quantity ? ui.button(load ? 'Transfer ' + load + ' to Wayfarer' : 'Wayfarer hold full',() =>
         ui.act({type:'unloadPrize',id:ship.id,remaining:ship.cargo.quantity}),{disabled:load === 0}) : ''}</li>`
   }).join('')}</ul></article>`

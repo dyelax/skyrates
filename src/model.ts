@@ -1,3 +1,4 @@
+import { workPrizeDuty } from './prize-duty'
 import { FITTING_LIMIT, validFitting, type FlightFittings } from './flight-fittings'
 import { cargoUsed, carryPrizeGold, migratePrizeGold, tradePrizeCargo, PRIZE_VALUE_PER_SPACE, type HarborStores, type PrizeTrade } from './harbor-stores'
 export { cargoUsed } from './harbor-stores'
@@ -1278,6 +1279,12 @@ function applyDockCommand(state: GameState, action: Command): boolean {
       if (hand && action.course === 'appoint') hand.role = 'mate'
       if (hand && action.course === 'standDown') hand.role = 'deckhand'
       record(state, offer.title + (offer.cost ? ` · ${offer.cost} crowns paid at the shipyard.` : '. The Wayfarer’s muster is updated.'))
+      return true
+    }
+    case 'prizeDuty': {
+      const result = workPrizeDuty(state, action)
+      if (!result) return false
+      record(state, result)
       return true
     }
     case 'unloadPrize': {
