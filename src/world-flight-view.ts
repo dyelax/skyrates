@@ -984,6 +984,8 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
           hold = Boolean(waypoint)
         }
       }
+      if (next.ship.sailRank) flight.sailRank = next.ship.sailRank
+      if (next.ship.helmRank) flight.helmRank = next.ship.helmRank
       hud()
     },
     destroy() {

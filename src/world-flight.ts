@@ -1,3 +1,4 @@
+import { helmGain, ratedSpeed, ratedYaw, validFitting, type FlightFittings } from './flight-fittings'
 import { npcOpponent, worldPoliticsTick } from './world-skirmishes'
 import harborCoasts from './harbor-coasts.json'
 import { PORT_IDS, type PortId } from './data'
@@ -128,7 +129,7 @@ export interface WorldTraffic {
   raiderClass?: RaiderProfile['id']
   wounds?: number
 }
-export interface WorldFlight {
+export interface WorldFlight extends FlightFittings {
   version: 1
   standing?: PoliticalStanding
   playerTarget?: string
@@ -153,7 +154,7 @@ export interface WorldFlight {
   player: WorldPose
   traffic: WorldTraffic[]
 }
-export interface WorldDeparture {
+export interface WorldDeparture extends FlightFittings {
   seed: number
   origin: PortId
   destination: PortId
@@ -169,7 +170,6 @@ const bound = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 const dist = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y)
 const bearing = (p: Point, q: Point) => Math.atan2(q.y - p.y, q.x - p.x)
 const TAU = 2 * Math.PI
-const speeds = [0, 32, 63, 94] as const
 function hash(seed: number, salt: number) {
   let n = Math.imul(seed ^ Math.imul(salt + 5, 0x27d4eb2d), 0x85ebca6b)
   n = Math.imul(n ^ (n >>> 15), 0xc2b2ae35)
@@ -182,8 +182,8 @@ function pose(x: number, y: number, heading: number, throttle: Throttle): WorldP
     y,
     heading,
     throttle,
-    vx: throttle ? Math.cos(heading) * speeds[throttle] : 0,
-    vy: throttle ? Math.sin(heading) * speeds[throttle] : 0,
+    vx: throttle ? Math.cos(heading) * ratedSpeed(throttle) : 0,
+    vy: throttle ? Math.sin(heading) * ratedSpeed(throttle) : 0,
     angularSpeed: 0,
     heel: 0,
     heave: 0,
@@ -224,17 +224,17 @@ function fly(
     air = worldAir(f, ship),
     advection = { x: air.wind.x + air.current.x, y: air.wind.y + air.current.y }
   const relativeSpeed = Math.hypot(ship.vx - advection.x, ship.vy - advection.y)
-  const speedRatio = bound(relativeSpeed / 94, 0, 1)
+  const speedRatio = bound(relativeSpeed / ratedSpeed(3), 0, 1)
   const gustYaw = f.weather.severity * air.gust * 0.04 * speedRatio
-  const yaw = (helm * (1.5 - 0.82 * speedRatio)) / (1 + 0.22 * load) + gustYaw
+  const yaw = (helm * ratedYaw(speedRatio, pilot ? f.helmRank : 0)) / (1 + 0.22 * load) + gustYaw
   ship.angularSpeed +=
-    (yaw - ship.angularSpeed) * (1 - Math.exp(-dt / (0.24 + speedRatio * 0.18 + load * 0.12)))
+    (yaw - ship.angularSpeed) * (1 - Math.exp(-dt * helmGain(pilot ? f.helmRank : 0) / (0.24 + speedRatio * 0.18 + load * 0.12)))
   ship.heading = wrapAngle(ship.heading + ship.angularSpeed * dt)
   const cx = Math.cos(ship.heading),
     sy = Math.sin(ship.heading)
   const forward = (ship.vx - advection.x) * cx + (ship.vy - advection.y) * sy
   const sideways = -(ship.vx - advection.x) * sy + (ship.vy - advection.y) * cx
-  const target = speeds[throttle] * (1 - 0.1 * load) * (pilot ? 1 : 0.88)
+  const target = ratedSpeed(throttle, pilot ? f.sailRank : 0) * (1 - 0.1 * load) * (pilot ? 1 : 0.88)
   const grip = (throttle === 0 ? 1.48 : 1.12) / (1 + 0.48 * load)
   const ahead = target + (forward - target) * Math.exp(-grip * dt)
   const slip = sideways * Math.exp((-2.85 * dt) / (1 + 0.25 * load))
@@ -344,6 +344,8 @@ export function initWorldFlight(input: WorldDeparture): WorldFlight {
     origin,
     destination,
     weather: structuredClone(input.weather),
+    ...(input.sailRank ? { sailRank: input.sailRank } : {}),
+    ...(input.helmRank ? { helmRank: input.helmRank } : {}),
     load: bound(input.load ?? 0, 0, 1),
     elapsed: 0,
     skyTimeAtDeparture: input.previous
@@ -834,6 +836,7 @@ export function validWorldFlight(v: unknown): v is WorldFlight {
   if (
     !record(v) ||
     v.version !== 1 ||
+    !validFitting(v.sailRank) || !validFitting(v.helmRank) ||
     !validStanding(v.standing) ||
     (v.quietUntil !== undefined && (!finite(v.quietUntil) || v.quietUntil<0)) ||
     !portId(v.origin) ||

@@ -56,3 +56,13 @@
     top: max(74px, calc(env(safe-area-inset-top) + 64px));
   }
 }
+
+body:has(.campaign-surface:not([hidden]) .context-ledger) .playtest-call {
+  right: calc(min(32rem, 100vw - 2rem) + 1.5rem);
+}
+@media (max-width: 600px) {
+  body:has(.campaign-surface:not([hidden]) .context-ledger) .playtest-call {
+    top: max(5.4rem, calc(env(safe-area-inset-top) + 5rem));
+    right: max(9px, env(safe-area-inset-right));
+  }
+}

@@ -1,3 +1,4 @@
+import { FITTING_LIMIT, validFitting, type FlightFittings } from './flight-fittings'
 import { bankPrizeGold, carryPrizeGold, type HarborStores } from './harbor-stores'
 import { joinRescue } from './world-skirmishes'
 import { shipIdentity, trafficArmament, civicFit, recordPiracy, finishFactionFight, recordVesselTaking, settleShipGold, validStanding, type PoliticalStanding, type PoliticalDeed } from './world-factions'
@@ -72,7 +73,7 @@ export interface CargoLot extends CargoBasis {
   /** The pool before its first partial withdrawal. New purchases start a fresh pool. */
   basis?: CargoBasis
 }
-export interface Ship {
+export interface Ship extends FlightFittings {
   hold: number
   hull: number
   maxHull: number
@@ -362,6 +363,17 @@ export function upgradeOffer(state: GameState, upgrade: UpgradeId): UpgradeOffer
 function shipOffer(state: GameState, upgrade: UpgradeId): UpgradeOffer {
   const ship = state.ship
   switch (upgrade) {
+    case 'sails':
+    case 'helm': {
+      const sails = upgrade === 'sails'
+      const rank = (sails ? ship.sailRank : ship.helmRank) ?? 0
+      return {
+        name: sails ? 'Sail plan' : 'Steering vanes',
+        description: sails ? 'More speed at cruise and full sail.' : 'A quicker response and tighter turns.',
+        cost: (sails ? [48, 90, 145] : [36, 72, 120])[rank] ?? 0,
+        available: rank < FITTING_LIMIT,
+      }
+    }
     case 'hold':
       return {
         name: 'Hold extension',
@@ -608,6 +620,8 @@ function flightFor(state: GameState, leg: Voyage, departureDay: number, previous
     destination,
     weather: routeWeather(leg.from, destination, departureDay),
     encounter: leg.phase === 'battle' || leg.phase === 'raider' || leg.phase === 'prize' ? 'raiders' : encounter,
+    sailRank: state.ship.sailRank,
+    helmRank: state.ship.helmRank,
     load: cargoUsed(state) / state.ship.hold,
     safe,
     standing:state.standing,
@@ -617,18 +631,22 @@ function flightFor(state: GameState, leg: Voyage, departureDay: number, previous
 
 /** The old port screen has no position; an existing berth always wins on reload. */
 export function worldAtBerth(state: GameState): WorldFlight {
-  return (
-    state.mooredFlight ??
-    initWorldFlight({
-      seed: state.pirateSeed,
-      origin: state.port,
-      destination: state.port,
-      weather: routeWeather(state.port, state.port, state.day),
-      encounter: 'none',
-      safe: state.voyageCount === 0,
-      standing:state.standing,
-    })
-  )
+  const fittings = {
+    ...(state.ship.sailRank ? { sailRank: state.ship.sailRank } : {}),
+    ...(state.ship.helmRank ? { helmRank: state.ship.helmRank } : {}),
+    load: cargoUsed(state) / state.ship.hold,
+  }
+  if (state.mooredFlight) return { ...state.mooredFlight, ...fittings }
+  return initWorldFlight({
+    seed: state.pirateSeed,
+    origin: state.port,
+    destination: state.port,
+    weather: routeWeather(state.port, state.port, state.day),
+    encounter: 'none',
+    safe: state.voyageCount === 0,
+    standing: state.standing,
+    ...fittings,
+  })
 }
 
 export function checkpointBerth(state: GameState, flight: WorldFlight): GameState {
@@ -1353,6 +1371,12 @@ function applyDockCommand(state: GameState, action: Command): boolean {
       state.coins -= offer.cost
       const ship = state.ship
       switch (action.upgrade) {
+        case 'sails':
+          ship.sailRank = (ship.sailRank ?? 0) + 1
+          break
+        case 'helm':
+          ship.helmRank = (ship.helmRank ?? 0) + 1
+          break
         case 'hold':
           ship.hold += 4
           break
@@ -1504,6 +1528,7 @@ function validFreight(value: unknown): boolean {
 function validShip(value: unknown): value is Ship {
   return (
     object(value) &&
+    validFitting(value.sailRank) && validFitting(value.helmRank) &&
     integer(value.hold, 1) &&
     integer(value.hull, 1) &&
     integer(value.maxHull, value.hull) &&

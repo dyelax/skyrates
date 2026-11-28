@@ -1,7 +1,7 @@
 export type PortId = 'sunstep' | 'glasshouse' | 'copperfall' | 'meridian'
 export type GoodId = 'provisions' | 'glass' | 'machinery' | 'grafts' | 'prisms' | 'governors' | 'soundings'
 export type AbilityId = 'broker' | 'gunner' | 'leader'
-export type UpgradeId = 'hold' | 'hull' | 'guns' | 'chaser' | 'crew' | 'veteran' | 'repair'
+export type UpgradeId = 'sails' | 'helm' | 'hold' | 'hull' | 'guns' | 'chaser' | 'crew' | 'veteran' | 'repair'
 
 interface Port {
   name: string
@@ -106,4 +106,4 @@ export const INVOICE_COST = BEACON_COMMISSION.invoiceCost
 export const GOOD_IDS: GoodId[] = ['provisions', 'glass', 'machinery', 'grafts', 'prisms', 'governors', 'soundings']
 export const PORT_IDS: PortId[] = ['sunstep', 'glasshouse', 'copperfall', 'meridian']
 export const ABILITY_IDS: AbilityId[] = ['broker', 'gunner', 'leader']
-export const UPGRADE_IDS: UpgradeId[] = ['hold', 'hull', 'guns', 'chaser', 'crew', 'veteran', 'repair']
+export const UPGRADE_IDS: UpgradeId[] = ['sails', 'helm', 'hold', 'hull', 'guns', 'chaser', 'crew', 'veteran', 'repair']

@@ -1,3 +1,4 @@
+import { refitCard } from './shipyard-refits'
 import { factionName, shipIdentity, homeRiskBand } from './world-factions'
 import { WORLD_PORTS, patrolStation } from './world-flight'
 import { artwork } from './artwork'
@@ -77,6 +78,7 @@ interface InteriorSettings {
   focusPort: PortId | null
   firstLight?: boolean
   lastView?: InteriorView
+  yardTab?: 'refits' | 'crew'
   side: MarketSide
   buyerBookOpen?: boolean
   chartOrdersOpen?: boolean
@@ -100,7 +102,7 @@ function chartProjection(state: GameState) {
   return (p:{x:number;y:number}):[number,number]=>[50+(p.x-(left+right)/2)*k/8.8,50+(p.y-(top+bottom)/2)*k/6.24]
 }
 
-interface Controls {
+export interface Controls {
   register(callback: Callback): string
   button(label: string, callback: Callback, options?: { disabled?: boolean; secondary?: boolean }): string
   go: Navigate
@@ -336,26 +338,16 @@ function shipyard(state: GameState, ui: Controls) {
       ${ui.button(coins(offer.cost), () => ui.act({ type: 'upgrade', upgrade: id }), { disabled: !offer.available || state.coins < offer.cost })}</li>`
       })
       .join('')}</ul>`
-  return (
-    heading(
-      PORTS[state.port].name,
-      CITY_ECONOMY[state.port].yard,
-      metric('Purse', coins(state.coins)) + metric('Hull', `${state.ship.hull} / ${state.ship.maxHull}`),
-    ) +
-    `<div class="sk-layout"><div class="sk-stack"><article class="sk-card"><div class="sk-card-head"><h2>Refit the schooner</h2></div>${offers(['hold', 'hull', 'guns', 'chaser', 'repair'])}</article>
-    <article class="sk-card"><div class="sk-card-head"><h2>Ship’s crew</h2></div><p>Crew health · ${Number(boardingStrength(state).toFixed(1))} / ${Number(fullCrewStrength(state).toFixed(1))}</p>
-    ${state.ship.wounds ? ui.button('Treat wounded crew · free', () => ui.act({type: 'treatCrew'})) : ''}${offers(['crew', 'veteran'])}</article>${commandDesk(state,ui)}${mooredPrizes(state,ui)}</div>
-    <details class="sk-fold sk-ledger-fold"><summary>Ship’s register</summary>${details([
-      ['Hull integrity', `${state.ship.hull} / ${state.ship.maxHull}`],
-      ['Hold capacity', `${state.ship.hold} units`],
-      ['Cannons fitted', state.ship.cannons + (state.ship.bowRating ? 1 : 0)],
-      ['Bow chaser', state.ship.bowRating ? 'Grade '+state.ship.bowRating : 'Empty mount'],
-      ['Gunnery rating', state.ship.guns],
-      ['Crew aboard', state.ship.crew],
-      ['Veterans', state.ship.veterans],
-      ['Boarding strength', boardingStrength(state)],
-    ])}<p>Sunstep fits cargo racks. Copperfall forges armor and cannons. Both Copperfall and Meridian sign on veterans.</p><p class="sk-info">Hold either rail alongside another ship to secure the boarding lines. Once the lines are fast, both crews fight to surrender. Experienced hands give your crew more fighting strength.</p></details><div class="sk-actions">${ui.button('Practice helm and gunnery', () => ui.act({type:'practiceDrill'}), {secondary:true})}</div></div>`
-  )
+  const tab = ui.settings.yardTab ?? 'refits'
+  const tabButton = (id: typeof tab, label: string) =>
+    `<button type="button" aria-pressed="${id === tab}" data-action="${ui.register(() => { ui.settings.yardTab = id; ui.refresh() })}">${label}</button>`
+  const tabs = `<nav class="yard-tabs" aria-label="Shipyard">${tabButton('refits', 'Refits')}${tabButton('crew', 'Crew')}</nav>`
+  const content = tab === 'refits' ? refitCard(state, ui) :
+    `<div class="sk-stack">${commandDesk(state,ui)}<article class="sk-card"><h2>Ship’s company</h2>
+      <p>${state.ship.crew} aboard · Crew health ${Number(boardingStrength(state).toFixed(1))} / ${Number(fullCrewStrength(state).toFixed(1))}</p>
+      ${state.ship.wounds ? ui.button('Treat wounded crew · free', () => ui.act({type:'treatCrew'})) : ''}
+      ${offers(['crew', 'veteran'])}</article>${mooredPrizes(state,ui)}</div>`
+  return heading(PORTS[state.port].name, CITY_ECONOMY[state.port].yard, metric('Purse', coins(state.coins))) + tabs + content
 }
 
 function missionNote(state: GameState) {
