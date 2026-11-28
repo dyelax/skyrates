@@ -145,7 +145,11 @@ function fightTick(sky: WorldFlight, battle: BattleSnapshot, tier: number, load:
     if (player.hull > 0 && enemy.hull > 0) prepareBoarding(boarding, alongside(player, enemy), dt)
     if (boarding.locked) {
       for (const ship of [player, enemy]) {
-        ship.vx = 0; ship.vy = 0; ship.angularSpeed = 0; ship.heel = 0; ship.throttle = 0
+        ship.vx = 0
+        ship.vy = 0
+        ship.angularSpeed = 0
+        ship.heel = 0
+        ship.throttle = 0
         for (const gun of ship.guns) delete gun.salvoIn
       }
     }
@@ -175,6 +179,6 @@ export function stepCampaignSky(
   load?: SalvageLoad,
 ) {
   stepWorldFlight(flight, input, seconds, battle ? (dt) => fightTick(flight, battle, gunTier, load, dt) : undefined,
-    () => battle?.boarding?.locked && !battle.terminal ? battle.worldActor : undefined)
+    () => battle?.boarding?.locked && !battle.salvage ? battle.worldActor : undefined)
 
 }

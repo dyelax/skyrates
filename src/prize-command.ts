@@ -1,4 +1,5 @@
-import { registeredMerchant, merchantShip, type MerchantClass } from './merchant-ships'
+import { factionName, shipIdentity } from './world-factions'
+import { registeredMerchant, type MerchantClass } from './merchant-ships'
 import { ABILITIES, GOOD_IDS, PORT_IDS, type AbilityId, type GoodId, type PortId } from './data'
 import { legacyPirateSeed, RAIDER_PROFILES, type RaiderProfile } from './raiders'
 import type { GameState } from './model'
@@ -173,10 +174,16 @@ export function skipperTerms(state: GameState, id: number) {
   const evidence = rescuer
     ? alignment > 0 ? 'Word of your tow reached this crew.' : alignment < 0 ? 'They heard you passed Neri’s distress call.' : 'They have heard no account of your answer to a distress call.'
     : alignment > 0 ? 'They know you delivered Fen’s window glass.' : alignment < 0 ? 'They heard how Fen’s signed order went unfilled.' : 'They have heard no report of you keeping or breaking Fen’s agreement.'
-  const attackedTrader = state.voyage?.aggressor === 'player' && !!merchantShip(state.voyage.hailed)
-  const likelihood = 0.50 + 0.35 * alignment - (attackedTrader ? 0.15 : 0) + (hasCaptainPerk(state,'charter') ? 0.15 : 0)
+  const flight = state.voyage?.flight
+  const actor = flight?.traffic.find(ship => ship.id === state.voyage?.hailed)
+  const faction = flight && actor ? shipIdentity(actor,flight).faction : undefined
+  const standing = faction ? state.standing?.[faction] ?? 0 : 0
+  const distrust = Math.min(.15, Math.max(0,-standing*.03))
+  const factionEvidence = distrust && faction ? ` Your standing with ${factionName(faction)} weighs against signing.` : ''
+  const attackedTrader = state.voyage?.aggressor === 'player' && actor?.kind === 'merchant'
+  const likelihood = 0.50 + 0.35 * alignment - distrust - (attackedTrader ? 0.15 : 0) + (hasCaptainPerk(state,'charter') ? 0.15 : 0)
   return { motive:rescuer ? 'This skipper stands by crews in distress.' : 'This skipper values a captain who keeps commercial promises.',
-    evidence: evidence + (attackedTrader ? ' You attacked their ship, which counts against you.' : ''), chance:Math.max(.05,Math.min(.95,likelihood)) }
+    evidence: evidence + factionEvidence + (attackedTrader ? ' You attacked their ship, which counts against you.' : ''), chance:Math.max(.05,Math.min(.95,likelihood)) }
 }
 
 export function acceptsCommand(state: GameState, id: number): boolean {

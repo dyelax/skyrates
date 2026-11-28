@@ -35,7 +35,6 @@ import {
 import { WorldFlightSky } from './world-flight-sky'
 import { battery, syncBattery } from './battle-battery'
 import { armamentLabel, armedSide } from './battle-model'
-import { hullContact } from './contact-combat'
 import type { BattleSnapshot } from './battle-state'
 import { boardingHelm } from './campaign-boarding'
 import { stepCampaignSky, fireWorldRail, pushWorldContact } from './world-combat'
@@ -512,10 +511,10 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
     if (battle && !battle.terminal && (chase || battle.boarding?.locked || distance(battle.player,battle.enemy) < 150)) {
       const progress = Math.round((battle.boarding?.progress ?? 0) * 100)
       message = battle.boarding?.locked
-        ? '<strong>Boarding · rails locked</strong><div>Both crews are fighting.</div>'
+        ? `<strong>Boarding · rails locked</strong><div>Your crew ${battle.playerCrew.toFixed(1)} · Their crew ${battle.enemyCrew.toFixed(1)}</div>`
         : '<strong>' + (progress ? 'Securing the rails' : 'Boarding approach') + '</strong>' +
           '<progress class="flight-boarding-progress" aria-label="Boarding lock" max="100" value="' + progress + '"></progress>' +
-          '<small>Hold either rail alongside their hull.</small>'
+          '<small>Hold either rail alongside. Board for the full purse, sink for half.</small>'
     }
     if (message !== lastNotice) {
       lastNotice = message
@@ -879,7 +878,12 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       const mooring = tied ? { ...p } : undefined
       stepCampaignSky(flight, { helm: clamp(helm, -1, 1), throttle: ordered }, dt, battle, state.ship.guns, load)
       if (battle?.boarding?.locked && !wasLocked) {
-        throttle = 0; steering = 0; hold = false; chase = false; breakaway = false; held.clear()
+        throttle = 0
+        steering = 0
+        hold = false
+        chase = false
+        breakaway = false
+        held.clear()
         checkpoint()
       }
       sky.combatFx.observe(flight, battle)

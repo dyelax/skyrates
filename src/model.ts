@@ -1,6 +1,6 @@
-import { bankPrizeGold, type HarborStores } from './harbor-stores'
+import { bankPrizeGold, carryPrizeGold, type HarborStores } from './harbor-stores'
 import { joinRescue } from './world-skirmishes'
-import { shipIdentity, trafficArmament, civicFit, recordPiracy, validStanding, type PoliticalStanding, type PoliticalDeed } from './world-factions'
+import { shipIdentity, trafficArmament, civicFit, recordPiracy, finishFactionFight, recordVesselTaking, settleShipGold, validStanding, type PoliticalStanding, type PoliticalDeed } from './world-factions'
 import { merchantShip } from './merchant-ships'
 import {
   startWorldPursuit,
@@ -923,6 +923,8 @@ export function checkpointBattle(state: GameState, id: number, snapshot: BattleS
   const voyage = state.voyage
   if (!voyage || encounterId(voyage) !== id || voyage.phase !== 'battle' || !validCombatCheckpoint(snapshot)) return state
   const old = voyage.battle
+  if (old?.boarding?.locked && (!snapshot.boarding?.locked || snapshot.worldActor !== old.worldActor ||
+    snapshot.playerCrew > old.playerCrew || snapshot.enemyCrew > old.enemyCrew)) return state
   const next = snapshot.salvage
   if (next) {
     const manifest = worldCombatLoad(state)!.manifest
@@ -943,6 +945,7 @@ function finishBattle(state: GameState, action: Extract<Command,{type:'resolveBa
   const leg = state.voyage
   if (!leg || leg.phase !== 'battle' || encounterId(leg) !== action.id || !Number.isFinite(action.hull)) return false
   const terminal = leg.battle?.terminal
+  if (leg.battle?.boarding?.locked && !terminal) return false
   let outcome = action.result
   if (terminal && CAMPAIGN_RESULTS[terminal] !== outcome) return false
   // Legacy clients reported only victory or a successful boarding action.
@@ -952,6 +955,12 @@ function finishBattle(state: GameState, action: Extract<Command,{type:'resolveBa
   const ourHull = terminal ? leg.battle!.player.hull : action.hull
   const theirHull = terminal ? leg.battle!.enemy.hull : action.enemyHull ?? profile.hull
   if (!Number.isFinite(theirHull)) return false
+  if (outcome === 'surrendered' && (ourHull <= 0 || theirHull <= 0 || theirHull > profile.hull)) return false
+  const physical = !!terminal && !!leg.battle?.worldActor
+  const actor = leg.flight?.traffic.find(ship => ship.id === leg.hailed)
+  const defense = leg.aggressor !== 'player' && (actor ? actor.kind === 'raider' : !!leg.pirate)
+  const tollWasDemanded = !!leg.pirate && !leg.rescueFor && leg.aggressor !== 'player'
+  finishFactionFight(state, outcome)
   if (leg.battle) {
     // A checkpoint holds remaining strength for this entire fight, including earlier wounds.
     const wounds = fullCrewStrength(state) - Math.min(boardingStrength(state), leg.battle.playerCrew)
@@ -966,13 +975,13 @@ function finishBattle(state: GameState, action: Extract<Command,{type:'resolveBa
   }
   state.ship.hull = Math.min(state.ship.maxHull, Math.max(1, Math.ceil(ourHull)))
   if (outcome === 'surrendered') {
-    if (ourHull <= 0 || theirHull <= 0 || theirHull > profile.hull) return false
+    const prizeGold = physical ? settleShipGold(state,'full') : 0
     leg.phase = 'prize'
     leg.prize = { hull: theirHull, offer: 'unasked',
-      ...(leg.battle?.boarding?.locked ? { boardedGold: 0 } : {}) }
+      ...(leg.battle?.boarding?.locked ? { boardedGold: prizeGold } : {}) }
     delete leg.battle
     state.notoriety++
-    if (leg.aggressor !== 'player') experience(state,12)
+    if (defense) experience(state,12)
     if (leg.flight && leg.hailed) strikeWorldContact(leg.flight,leg.hailed)
     record(state, `The ${profile.name.toLowerCase()} struck its colors. Both ships are afloat. The skipper awaits your terms.`)
     return true
@@ -980,20 +989,25 @@ function finishBattle(state: GameState, action: Extract<Command,{type:'resolveBa
   switch (outcome) {
     case 'enemyWreck':
       state.notoriety++
-      if (leg.aggressor !== 'player') { state.coins += 25; experience(state,12) }
+      if (defense) {
+        if (!physical) carryPrizeGold(state,25)
+        experience(state,12)
+      }
       {
         const manifest = worldCombatLoad(state)!.manifest
+        const prizeGold = physical ? settleShipGold(state,'half') : 0
         const pickup = leg.battle?.salvage
         const qty = pickup ? Math.max(0, Math.min(recovered(pickup), dropCount(manifest), state.ship.hold - cargoUsed(state))) : 0
         if (qty > 0) addCargo(state.cargo[manifest.good], qty, 0)
         const report = pickup ? ' ' + salvageLabel(salvageReceipt(manifest, qty)) : ''
-        record(state, (leg.aggressor === 'player' ? 'The ' + profile.name + ' sank.' : 'The raider sank. Earned the 25-crown defense award.') + report)
+        record(state, 'The ' + profile.name + ' sank.' + (defense && !physical ? ' Earned the 25-crown defense award.' : '') +
+          (prizeGold ? ` Recovered ${prizeGold} crowns from the wreck to deposit at the next port.` : '') + report)
       }
       break
     case 'lost':
     case 'yielded':
     case 'ownWreck': {
-      const settlement = leg.aggressor === 'player' ? undefined : raiderToll(state).settlement
+      const settlement = tollWasDemanded ? raiderToll(state).settlement : undefined
       if (settlement) settleToll(state, settlement)
       if (outcome !== 'yielded') state.ship.hull = Math.max(state.ship.hull, Math.ceil(state.ship.maxHull * 0.35))
       const ending = outcome === 'ownWreck' ? 'The Wayfarer fell. A passing tender recovered the crew and patched the keel for the flight to a repair berth.' : 'Struck colors with the crews aboard.'
@@ -1029,7 +1043,7 @@ function settlePrize(state: GameState, action: Extract<PrizeCommand,{id:number}>
     if (!hasCaptainPerk(state,'articles') || prize.offer !== 'unasked') return false
     prize.offer = acceptsCommand(state,encounterId(leg)) ? 'accepted' : 'refused'
     record(state, prize.offer === 'accepted' ? 'The skipper signed the articles. You can commission the prize under their command.' :
-      'The skipper declined the articles. You may appoint your own qualified officer or release the ship.')
+      'The skipper declined the articles. You may appoint your own qualified officer or settle the cargo.')
     return true
   }
   const cargo = worldCombatLoad(state)!.manifest
@@ -1053,6 +1067,7 @@ function settlePrize(state: GameState, action: Extract<PrizeCommand,{id:number}>
         break
       default: return false
     }
+    recordVesselTaking(state, action.commander === 'skipper')
     state.command.prizes.push({ id:encounterId(leg), class:profile.id, hull:prize.hull, commander:action.commander, ...(captain ? {captain} : {}), port:leg.to, cargo })
     record(state, `${captain ? CREW_PROFILES[captain.id].name : COMMANDER_NAMES[action.commander]} took command of the captured ${profile.name}. Its hull and manifest are registered at the ${PORTS[leg.to].name} shipyard.`)
   } else if (action.type === 'releasePrize' || action.type === 'scuttlePrize') {

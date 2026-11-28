@@ -1,4 +1,4 @@
-import { factionName, homeRiskBand } from './world-factions'
+import { factionName, shipIdentity, homeRiskBand } from './world-factions'
 import { WORLD_PORTS, patrolStation } from './world-flight'
 import { artwork } from './artwork'
 import { armamentLabel } from './battle-model'
@@ -353,7 +353,7 @@ function shipyard(state: GameState, ui: Controls) {
       ['Crew aboard', state.ship.crew],
       ['Veterans', state.ship.veterans],
       ['Boarding strength', boardingStrength(state)],
-    ])}<p>Sunstep fits cargo racks. Copperfall forges armor and cannons. Both Copperfall and Meridian sign on veterans.</p><p class="sk-info">Match their heading on either rail until the boarding lines hold. Once the crews cross, both vessels are committed. Experienced hands give your crew more fighting strength.</p></details><div class="sk-actions">${ui.button('Practice helm and gunnery', () => ui.act({type:'practiceDrill'}), {secondary:true})}</div></div>`
+    ])}<p>Sunstep fits cargo racks. Copperfall forges armor and cannons. Both Copperfall and Meridian sign on veterans.</p><p class="sk-info">Hold either rail alongside another ship to secure the boarding lines. Once the lines are fast, both crews fight to surrender. Experienced hands give your crew more fighting strength.</p></details><div class="sk-actions">${ui.button('Practice helm and gunnery', () => ui.act({type:'practiceDrill'}), {secondary:true})}</div></div>`
   )
 }
 
@@ -662,7 +662,7 @@ function voyage(state: GameState, ui: Controls) {
     const canPayCash = state.coins >= toll.crowns
     title = 'A toll on the skyway'
     line = toll.crowns === 0 ? '“Nothing to levy. On your way, Captain.”' : `“${toll.crowns} ${toll.crowns === 1 ? 'crown' : 'crowns'} for passage, Captain.”`
-    copy = `Lookout sights the <strong>${foe.name}</strong> with ${armamentLabel(foe.cannons)}, ${foe.hull} hull and ${crew} (strength ${foe.crew}). Your crew has ${Number(boardingStrength(state).toFixed(2))} fighting strength. Stay alongside until the grapples hold. Once fast, the crews fight until one yields. A few crates can break free from a wreck. Fly through them before they fall below the clouds.`
+    copy = `Lookout sights the <strong>${foe.name}</strong> with ${armamentLabel(foe.cannons)}, ${foe.hull} hull and ${crew} (strength ${foe.crew}). Your crew has ${Number(boardingStrength(state).toFixed(2))} fighting strength. Hold either rail alongside to lock the hulls. Both crews then fight until one yields. If theirs yields with both ships afloat, you can take terms. A few crates can break free from a wreck. Fly through them before they fall below the clouds.`
     terms = `<details class="sk-fold"><summary>Toll and surrender terms</summary><p>They count ${state.coins} crowns in your purse and ${toll.cargoValue} in cargo, worth ${toll.exposedValue} together. ${toll.rate !== null && toll.crowns > 0 ? 'Their rate is ' + toll.rate + '%, settled in whole crowns. ' : ''}${canPayCargo ? 'They accept ' + cargoTerms + '. ' : ''}If defeated, you surrender ${cargoTerms}. Commission papers and bonded mail stay aboard.</p></details>`
     terms += `<p><b>Prize command.</b> ${commandReadiness(state)}</p>
       <details class="sk-fold"><summary>Enemy skipper and cargo</summary><p>${skipper.motive}
@@ -686,12 +686,14 @@ function voyage(state: GameState, ui: Controls) {
     const scuttle = leg.prize.boardedGold !== undefined
     const leavePrize = (crates:number) => ui.act({ type:scuttle ? 'scuttlePrize' : 'releasePrize', id:encounterId(leg),crates })
     const command = (who:Commander,label:string) => ui.button(label,() => ui.act({type:'commissionPrize',id:encounterId(leg),commander:who}))
-    title = leg.aggressor === 'player' ? profile.name + ' surrenders' : 'The raider surrenders'
+    title = profile.name + ' surrenders'
     line = 'The gunports close. Across the rail, the skipper lowers the colors.'
     copy = `The ${profile.name.toLowerCase()} is afloat with ${leg.prize.hull.toFixed(1)} / ${profile.hull} hull and ${manifest.quantity} crates of ${GOODS[manifest.good].name.toLowerCase()}.
       A commander can take this ship and its cargo to a berth at ${PORTS[leg.to].name}.`
-    if (scuttle) copy += ` You recovered ${leg.prize.boardedGold} crowns for deposit at your next port. Take what fits before scuttling an uncommanded ship.`
-    terms = `<p>${commandReadiness(state)}</p><p>${skipper.motive} ${skipper.evidence}</p>`
+    if (scuttle) copy += ` The ship’s purse held ${leg.prize.boardedGold} crowns. Prize money goes to the countinghouse at your next port. Take what fits before scuttling an uncommanded ship.`
+    const owner = leg.flight?.traffic.find(ship => ship.id === leg.hailed)
+    const cost = owner && leg.flight ? `Commissioning costs 2 standing with ${factionName(shipIdentity(owner,leg.flight).faction)} under any commander.` : ''
+    terms = `<p>${commandReadiness(state)} ${cost}</p><p>${skipper.motive} ${skipper.evidence}</p>`
     if (decision === 'refused') terms += '<p><b>The skipper declined your offer.</b></p>'
     if (decision === 'accepted') terms += '<p><b>The skipper agreed to serve under your colors.</b></p>'
     const mate = qualifiedMate(state)
