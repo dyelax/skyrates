@@ -64,12 +64,12 @@
 @media (max-width: 600px) {
   #app .flight-world:has(.flight-combat-status:not([hidden])) .flight-minimap {
     top: auto;
-    bottom: max(132px, calc(114px + env(safe-area-inset-bottom)));
+    bottom: calc(max(145px, env(safe-area-inset-bottom) + 130px) + var(--notice-space, 0px));
   }
 }
 
 @media (max-width: 899px) {
-  #app:has(#toast:not([hidden])) .flight-minimap {
+  #app:has(#toast:not([hidden])) .flight-world:not(:has(.flight-combat-status:not([hidden]))) .flight-minimap {
     top: calc(max(74px, calc(env(safe-area-inset-top) + 64px)) + var(--notice-space, 0px));
   }
 }

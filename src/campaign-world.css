@@ -45,3 +45,14 @@
 @media(min-width:900px) {
   #main:has(.campaign-sky:not([hidden])) + #toast { top: max(14px, env(safe-area-inset-top)); max-width: min(460px, 38vw); }
 }
+
+/* The notice and boarding panel share the top-center reading area. Stack them
+   using the live wrapped notice height to leave the combatants in view. */
+#app:has(#toast:not([hidden])) .flight-world .flight-combat-status {
+  margin-top: var(--notice-space, 0px);
+}
+@media (min-width: 761px) and (max-width: 899px) {
+  #app:has(#toast:not([hidden])) .flight-world .flight-combat-status {
+    top: max(74px, calc(env(safe-area-inset-top) + 64px));
+  }
+}
