@@ -1,3 +1,4 @@
+import {wreckPoint, wreckRemaining} from './world-wrecks'
 import { drawNpcCrossfire } from './world-crossfire-art'
 import { drawBoardingLines } from './world-boarding-art'
 import { trafficArmament } from './world-factions'
@@ -459,6 +460,12 @@ export class WorldFlightSky {
       reduced,
       (...args) => this.drawShip(...args),
     )
+    for (const wreck of flight.wrecks??[]) {
+      if (wreckRemaining(flight,wreck)<=0) continue
+      for (const [i,crate] of wreck.crates.entries()) {
+        if (!crate.taken) this.drawFlotsam(this.project(wreckPoint(flight,wreck,i)),i===0)
+      }
+    }
     if (flight.skirmish) drawNpcCrossfire(c,flight,p=>this.project(p),this.scale,reduced)
     if (battle) {
       drawBoardingLines(c,battle,(point)=>this.project(point),this.scale)
@@ -615,19 +622,21 @@ export class WorldFlightSky {
     }
     for (const crate of battle.salvage?.crates ?? []) {
       if (crate.taken) continue
-      const at = this.project(crate),
-        s = 7 * this.scale
-      c.fillStyle = '#b28255'
-      c.strokeStyle = '#514b3f'
-      c.lineWidth = 2
-      c.fillRect(at.x - s, at.y - s, s * 2, s * 2)
-      c.strokeRect(at.x - s, at.y - s, s * 2, s * 2)
-      c.strokeStyle = '#e7c08b'
-      c.beginPath()
-      c.moveTo(at.x - s, at.y - s)
-      c.lineTo(at.x + s, at.y + s)
-      c.stroke()
+      this.drawFlotsam(this.project(crate),false)
     }
+  }
+  private drawFlotsam(at:Point,prize:boolean) {
+    const c=this.context, s=7*this.scale
+    c.fillStyle=prize?'#edc96d':'#b28255'
+    c.strokeStyle='#514b3f'
+    c.lineWidth=2
+    c.fillRect(at.x-s,at.y-s,s*2,s*2)
+    c.strokeRect(at.x-s,at.y-s,s*2,s*2)
+    c.strokeStyle=prize?'#62452b':'#e7c08b'
+    c.beginPath()
+    c.moveTo(at.x-s,prize ? at.y : at.y-s)
+    c.lineTo(at.x+s,prize ? at.y : at.y+s)
+    c.stroke()
   }
   private drawShip(
     ship: Pose,

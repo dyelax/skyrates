@@ -1,3 +1,4 @@
+import {wreckHold, wreckRemaining, currentWreckLoad} from './world-wrecks'
 import { cargoUsed, prizeRoom } from './harbor-stores'
 import { recovered } from './salvage'
 import { shipIdentity, factionName, trafficArmament } from './world-factions'
@@ -114,6 +115,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
     focused: Site | undefined
   let battle = structuredClone(state.voyage?.battle),
     load = worldCombatLoad(state),
+    holdBudget= wreckHold(state,load?.reach),
     chase = false,
     breakaway = false,
     enemyStrength = battle ? worldOpponent(state).crew : 1
@@ -542,6 +544,12 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
           '<progress class="flight-boarding-progress" aria-label="Boarding lock" max="100" value="' + progress + '"></progress>' +
           '<small>Hold either rail alongside. Board for the full purse, sink for half.</small>'
     }
+    const nearbyWreck = flight.wrecks?.find(w => wreckRemaining(flight,w)>0 && w.crates.some(c=>!c.taken))
+    if (nearbyWreck && !battle?.boarding?.locked) {
+      const seconds=Math.ceil(wreckRemaining(flight,nearbyWreck))
+      const hold=currentWreckLoad(flight,holdBudget,battle?.salvage ? recovered(battle.salvage) : 0)
+      message += `<div><strong>${escapeText(nearbyWreck.name)} wreck · ${seconds}s</strong><small> Fly through floating cargo · ${hold.free} spaces free${nearbyWreck.crates[0].taken ? '' : ' · chest '+nearbyWreck.quote+' cr'}</small></div>`
+    }
     if (message !== lastNotice) {
       lastNotice = message
       status.innerHTML = message
@@ -933,7 +941,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       }
       const wasLocked = battle?.boarding?.locked
       const mooring = tied ? { ...p } : undefined
-      stepCampaignSky(flight, { helm: clamp(helm, -1, 1), throttle: ordered }, dt, battle, state.ship.guns, load)
+      stepCampaignSky(flight, { helm: clamp(helm, -1, 1), throttle: ordered }, dt, battle, state.ship.guns, load,underway ? holdBudget : undefined)
       if (battle?.boarding?.locked && !wasLocked) {
         throttle = 0
         steering = 0
@@ -984,13 +992,14 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       const prev = state,
         was = underway
       state = next
+      load = worldCombatLoad(next)
+      holdBudget = wreckHold(next,load?.reach)
       flight.load = (next.voyage?.flight ?? next.mooredFlight)?.load ?? cargoUsed(next)/next.ship.hold
       underway = Boolean(next.voyage?.flight)
       const changed = was !== underway || prev.voyage?.id !== next.voyage?.id || prev.port !== next.port
       if (prev.voyage?.phase !== next.voyage?.phase || prev.voyage?.hailed !== next.voyage?.hailed || changed) {
         battle = structuredClone(next.voyage?.battle)
         enemyStrength = battle ? worldOpponent(next).crew : 1
-        load = worldCombatLoad(next)
         if (next.voyage?.flight) flight = structuredClone(next.voyage.flight)
         chase = false
         breakaway = false

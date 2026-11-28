@@ -1,4 +1,5 @@
 import { workPrizeDuty } from './prize-duty'
+import { newWreckItems, validWreckChanges } from './world-wrecks'
 import { FITTING_LIMIT, validFitting, type FlightFittings } from './flight-fittings'
 import { cargoUsed, carryPrizeGold, migratePrizeGold, tradePrizeCargo, PRIZE_VALUE_PER_SPACE, type HarborStores, type PrizeTrade } from './harbor-stores'
 export { cargoUsed } from './harbor-stores'
@@ -501,6 +502,7 @@ function arrive(state: GameState, port: PortId) {
     )
   state.day += Math.max(0, sailingDays - (voyage.prepaidDays ?? 0))
   moorWorldFlight(voyage.flight, port)
+  delete voyage.flight.wrecks
   state.mooredFlight = voyage.flight
   state.port = port
   state.voyage = null
@@ -674,6 +676,7 @@ export function checkpointFlight(
     !['underway', 'raider', 'merchant', 'battle'].includes(leg.phase) ||
     state.drill ||
     !validWorldFlight(snapshot) ||
+    !validWreckChanges(previous,snapshot,leg.phase==='battle' ? leg.hailed : undefined) ||
     snapshot.seed !== previous.seed ||
     snapshot.elapsed < previous.elapsed ||
     snapshot.distance < previous.distance ||
@@ -703,6 +706,18 @@ export function checkpointFlight(
       resumeFlight(next.voyage!)
       next.notice = 'Their signal falls astern.'
     }
+  }
+  const reserved = battle?.salvage ? recovered(battle.salvage) : 0
+  for (const wreck of snapshot.wrecks??[]) {
+    const prior = previous.wrecks?.find(w=>w.id===wreck.id)
+    const {freight,quote} = newWreckItems(prior,wreck)
+    if (!freight && !quote) continue
+    if (freight > next.ship.hold-cargoUsed(next)-reserved) return state
+    if (freight) {
+      if (next.cargo === state.cargo) next.cargo = structuredClone(next.cargo)
+      addCargo(next.cargo[wreck.good],freight,0)
+    }
+    if (carryPrizeGold(next,quote,reserved)!==quote) return state
   }
   updateFlightLoad(next)
   return next

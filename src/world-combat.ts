@@ -1,3 +1,4 @@
+import {advanceWorldWrecks, currentWreckLoad, dropWorldWreck, type WreckHold} from './world-wrecks'
 import {
   advanceBroadside,
   buildOpponent,
@@ -201,7 +202,10 @@ function fightTick(
         if (target.id === battle.worldActor) enemy.hull = Math.max(0, enemy.hull - shot.damage)
         else if (engagedTarget(sky, target, battle)) {
           target.wounds = (target.wounds ?? 0) + shot.damage
-          if (target.wounds >= trafficArmament(sky, target).hull) retireWorldContact(sky, target.id)
+          if (target.wounds >= trafficArmament(sky,target).hull) {
+            dropWorldWreck(sky,target)
+            retireWorldContact(sky,target.id)
+          }
         }
         // A crossing neutral blocks the shot without declaring piracy on its captain.
         break
@@ -259,12 +263,17 @@ export function stepCampaignSky(
   battle?: BattleSnapshot,
   gunTier = 0,
   load?: SalvageLoad,
+  hold?: WreckHold,
 ) {
   stepWorldFlight(
     flight,
     input,
     seconds,
-    battle ? (dt) => fightTick(flight, battle, gunTier, load, dt) : undefined,
+    battle || (hold && flight.wrecks?.length) ? (dt) => {
+      const available = load && hold && flight.wrecks?.length ? {...load,free:currentWreckLoad(flight,hold).free} : load
+      if (battle) fightTick(flight,battle,gunTier,available,dt)
+      if (hold) advanceWorldWrecks(flight,hold,battle?.salvage ? recovered(battle.salvage) : 0)
+    } : undefined,
     () => (battle?.boarding?.locked && !battle.salvage ? battle.worldActor : undefined),
   )
 }

@@ -1,3 +1,4 @@
+import {validWorldWrecks, type WorldWreck} from './world-wrecks'
 import { helmGain, ratedSpeed, ratedYaw, validFitting, type FlightFittings } from './flight-fittings'
 import { npcOpponent, worldPoliticsTick } from './world-skirmishes'
 import harborCoasts from './harbor-coasts.json'
@@ -141,6 +142,7 @@ export interface WorldFlight extends FlightFittings {
   destination: PortId
   weather: WeatherReport
   load: number
+  wrecks?:WorldWreck[]
   elapsed: number
   skyTimeAtDeparture?: number
   distance: number
@@ -871,6 +873,7 @@ export function validWorldFlight(v: unknown): v is WorldFlight {
     !v.spentIds.every((id) => typeof id === 'string')
   )
     return false
+  if (!validWorldWrecks(v.wrecks,v.elapsed,v.spentIds)) return false
   const ids = new Set(v.traffic.map((n) => n.id))
   return (
     ids.size === v.traffic.length &&
