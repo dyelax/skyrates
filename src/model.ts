@@ -668,7 +668,7 @@ function resumeFlight(leg: Voyage) {
   delete leg.encounterId
   delete leg.aggressor
   delete leg.rescueFor
-  if (leg.flight) delete leg.flight.playerTarget
+  if (leg.flight) {delete leg.flight.playerTarget;delete leg.flight.protecting}
 }
 
 function hailShip(state: GameState, leg: Voyage, id: string, manual: boolean): boolean {

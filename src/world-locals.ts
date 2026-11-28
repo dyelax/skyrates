@@ -90,7 +90,7 @@ export function refreshLocalTraffic(f: WorldFlight) {
   f.traffic = f.traffic.filter(
     (a) =>
       !a.local ||
-      f.skirmish?.attacker===a.id || f.skirmish?.defender===a.id || f.playerTarget===a.id ||
+      f.skirmish?.attacker===a.id || f.skirmish?.defender===a.id || f.playerTarget===a.id || f.protecting===a.id ||
       a.behavior !== 'sailing' ||
       Math.hypot(a.ship.x - f.player.x, a.ship.y - f.player.y) < LEAVE_RANGE,
   )

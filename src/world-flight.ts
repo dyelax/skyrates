@@ -132,6 +132,7 @@ export interface WorldFlight {
   version: 1
   standing?: PoliticalStanding
   playerTarget?: string
+  protecting?: string
   skirmish?: Skirmish
   quietUntil?: number
   seed: number
@@ -718,7 +719,8 @@ export function retireWorldContact(f: WorldFlight, id: string) {
   const index = f.traffic.findIndex((n) => n.id === id)
   if (index < 0) return false
   f.traffic.splice(index, 1)
-  if (f.playerTarget===id) delete f.playerTarget
+  if (f.playerTarget===id) {delete f.playerTarget;delete f.protecting}
+  if (f.protecting===id) delete f.protecting
   if (f.skirmish?.attacker===id || f.skirmish?.defender===id) delete f.skirmish
   if (!f.spentIds.includes(id)) f.spentIds.push(id)
   if (f.contactId === id) f.contactId = null
@@ -869,6 +871,7 @@ export function validWorldFlight(v: unknown): v is WorldFlight {
   const ids = new Set(v.traffic.map((n) => n.id))
   return (
     ids.size === v.traffic.length &&
+    (v.protecting===undefined || typeof v.protecting==='string' && ids.has(v.protecting) && typeof v.playerTarget==='string') &&
     (v.playerTarget===undefined || typeof v.playerTarget==='string' && ids.has(v.playerTarget)) &&
     (v.skirmish===undefined || record(v.skirmish) && ids.has(v.skirmish.attacker) && ids.has(v.skirmish.defender) &&
       v.skirmish.attacker!==v.skirmish.defender && finite(v.skirmish.age) && v.skirmish.age>=0 &&
