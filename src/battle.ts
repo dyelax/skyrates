@@ -1,3 +1,4 @@
+import { alongside, boardingHelm, prepareBoarding } from './campaign-boarding'
 import { healthGlyph } from './health-glyph'
 import { launchCargo, collectCargo, fallingPoint, recovered, salvageReceipt, type SalvageLoad, type SalvageState, type SalvageReceipt } from './salvage'
 import { SalvageView, drawFallingCrates } from './salvage-view'
@@ -39,7 +40,7 @@ import {
   wrapAngle,
 } from './battle-model'
 import type { BattleOpponent, Point, Shot, Side, Vessel } from './battle-model'
-import { combatEnding, contactStep, hullContact, PHYSICS_STEP, type CrewPair } from './contact-combat'
+import { combatEnding, contactStep, exchangeBlows, hullContact, PHYSICS_STEP, type CrewPair } from './contact-combat'
 import type { BattleEnding, BattleSnapshot, ContactClock } from './battle-state'
 import { battleSound } from './audio'
 import {
@@ -147,7 +148,7 @@ export function mountBattle(host: HTMLElement, options: BattleOptions): () => vo
         <div class="report-body"><div class="duel-readouts">${hullCard('Wayfarer', 'player')}${hullCard(options.drill ? 'Watch · Lark' : options.opponent.name, 'enemy')}</div>
         <p class="report-location">Range <b data-read="range"></b>${options.drill ? '' : ' · ' + weather.summary + ' · ' + weather.season}</p>
         <p>Choose a heading in the sky, or turn with <kbd>A</kbd> / <kbd>D</kbd>. Set throttle with <kbd>W</kbd> / <kbd>S</kbd>.</p>
-        <p><kbd>Q</kbd> fires every ready port gun. <kbd>E</kbd> fires starboard. Each side reloads one gun at a time. <kbd>Space</kbd> fires the rail facing the enemy. <kbd>B</kbd> closes or pushes off. <kbd>R</kbd> breaks away.</p></div>
+        <p><kbd>Q</kbd> fires every ready port gun. <kbd>E</kbd> fires starboard. Each side reloads one gun at a time. <kbd>Space</kbd> fires the rail facing the enemy. <kbd>B</kbd> ${options.drill ? 'orders an alongside approach before boarding locks' : 'closes or pushes off'}. <kbd>R</kbd> breaks away.</p></div>
       </details>
     </div>
     <div class="duel-stage"><div class="duel-canvas" role="img" aria-label="Overhead sky battle. Choose a heading in the sky, or turn with A and D."></div><div class="duel-markers"></div></div>
@@ -160,14 +161,14 @@ export function mountBattle(host: HTMLElement, options: BattleOptions): () => vo
         <button type="button" data-action="faster" aria-label="Increase throttle" aria-keyshortcuts="W ArrowUp" title="Increase throttle (W)">+</button>
       </div>
       <div class="duel-engage" data-marker-obstacle>
-        <button type="button" data-action="ram" aria-keyshortcuts="B" title="Steer to contact or push the touching ships apart (B)"><span aria-hidden="true">↗</span><span data-read="ramOrder">Close in</span></button>
+        <button type="button" data-action="ram" aria-keyshortcuts="B" title="${options.drill ? 'Match the cutter’s rail to board (B)' : 'Steer to contact or push the touching ships apart (B)'}"><span aria-hidden="true">↗</span><span data-read="ramOrder">Close in</span></button>
         <button type="button" data-action="escape" aria-keyshortcuts="R" title="Set a course to leave the fight (R)"><span aria-hidden="true">×</span><span data-read="escapeOrder">Break away</span></button>
       </div>
     </div><span data-read="crew" class="duel-sr-only" role="status"></span>`
   if (options.drill) {
     root.insertAdjacentHTML(
       'beforeend',
-      `<section class="drill-coach" data-marker-obstacle aria-label="Harbor Watch instruction"><div class="drill-heading"><span class="drill-chapter"></span><button type="button" data-action="skip">Skip exercise</button></div><h1></h1><p class="drill-copy"></p><div class="drill-actions"><button type="button" data-action="coach"></button></div></section>`,
+      `<section class="drill-coach" data-marker-obstacle aria-label="Harbor Watch instruction"><div class="drill-heading"><span class="drill-chapter"></span><button type="button" data-action="skip">Skip exercise</button></div><h1></h1><p class="drill-copy"></p><progress data-boarding-meter aria-label="Boarding lines" max="1" hidden></progress><div class="drill-actions"><button type="button" data-action="coach"></button></div></section>`,
     )
   }
   if (options.shipName && !options.drill)
@@ -222,6 +223,7 @@ export function mountBattle(host: HTMLElement, options: BattleOptions): () => vo
 class SkyBattle extends Phaser.Scene {
   private root: HTMLElement
   private drill?: DrillStage
+  private watchBoarding = { progress: 0, locked: false }
   private chalk?: ChalkRun
   private buoy?: Point
   private chalkDelay = 0
@@ -292,7 +294,8 @@ class SkyBattle extends Phaser.Scene {
       options.drill ? 1 : options.cannons,
     )
     this.foe = buildOpponent({ x: 595, y: area.top + flightHeight * 0.51 }, Math.PI * 0.49, options.opponent)
-    this.crewMax = { player: options.crew * options.skill, enemy: this.drill ? 3 : options.opponent.crew }
+    const ownStrength = options.crew * options.skill
+    this.crewMax = { player: ownStrength, enemy: this.drill ? Math.min(3, ownStrength * 0.6) : options.opponent.crew }
     this.crew = { ...this.crewMax }
     if (options.trialScenario) {
       this.trial = new TrialProtection(options.trialScenario, this.player, options.opponent, area)
@@ -367,7 +370,7 @@ class SkyBattle extends Phaser.Scene {
       if (
         this.ended ||
         this.pausedDuel ||
-        ['briefing', 'debrief'].includes(this.drill ?? '')
+        this.watchBoarding.locked || ['briefing', 'debrief'].includes(this.drill ?? '')
       )
         return
       const at = { x: pointer.worldX, y: pointer.worldY }
@@ -394,7 +397,7 @@ class SkyBattle extends Phaser.Scene {
   }
 
   private showBoarding(dt: number) {
-    const fighting = this.touching && !this.ended && this.crew.player > 0 && this.crew.enemy > 0 &&
+    const fighting = (this.drill ? this.watchBoarding.locked : this.touching) && !this.ended && this.crew.player > 0 && this.crew.enemy > 0 &&
       this.player.hull > 0 && this.foe.hull > 0
     this.boardingWatch.setVisible(fighting)
     if (!fighting) {
@@ -450,7 +453,7 @@ class SkyBattle extends Phaser.Scene {
         crew: extra.role === 'hostile' ? { current: extra.crew, max: extra.maxCrew } : undefined,
         exit: this.trial.exit }
     }
-    this.markers.update(this.player, this.foe, this.crew, this.crewMax, this.touching, camera.scrollX, camera.scrollY, third)
+    this.markers.update(this.player, this.foe, this.crew, this.crewMax, (this.drill ? this.watchBoarding.locked : this.touching), camera.scrollX, camera.scrollY, third)
   }
 
   resizeSky(next: FlightArea) {
@@ -546,6 +549,7 @@ class SkyBattle extends Phaser.Scene {
         event.preventDefault()
         if (event.repeat) return
         if (steering) {
+          if (this.watchBoarding.locked) return
           this.ramming = false
           this.pressed.add(key)
           this.course = undefined
@@ -587,11 +591,13 @@ class SkyBattle extends Phaser.Scene {
           this.course = localPoint({ ...this.player, heading }, 130, 0)
           this.player.throttle = 0
         }
-      } else if (['board', 'melee', 'return'].includes(this.drill)) this.order('ram')
-      else if (this.drill === 'debrief') this.opts.drill!.onLeave(false)
+      } else if (this.drill === 'board' || this.drill === 'melee') {
+        if (!this.ramming) this.order('ram')
+      } else if (this.drill === 'debrief') this.opts.drill!.onLeave(false)
       return
     }
     if (this.drill && action !== 'pause') {
+      if (this.watchBoarding.locked) return
       if (action === 'escape' || (action === 'ram' && !['board', 'melee', 'return'].includes(this.drill))) return
       if (['briefing', 'debrief'].includes(this.drill)) return
       if (['best', 'port', 'starboard'].includes(action) && this.drill !== 'fire')
@@ -617,7 +623,7 @@ class SkyBattle extends Phaser.Scene {
       }
       if (action === 'ram') {
         this.escaping = false
-        if (this.touching) {
+        if (this.touching && !this.drill) {
           const other = this.boardingTarget ?? this.foe
           const { nx, ny } = hullContact(this.player, other)
           // A short shove from the crew clears the rail without committing to an escape.
@@ -743,9 +749,11 @@ class SkyBattle extends Phaser.Scene {
       this.readings[key].textContent = `${strength > 0 && strength < 0.1 ? '<0.1' : Number(strength.toFixed(1))}/${Number(max.toFixed(1))}`
       this.setGauge(key, strength, max)
     }
-    const boarding = this.touching ? 'Crews fighting alongside' : ''
+    const boarding = (this.drill ? this.watchBoarding.locked : this.touching) ? 'Crews fighting alongside' : ''
     if (this.readings.crew.textContent !== boarding) this.readings.crew.textContent = boarding
-    const ramOrder = this.touching ? 'Push off' : this.ramming ? 'Belay' : 'Close in'
+    const ramOrder = this.drill
+      ? this.watchBoarding.locked ? 'Boarding locked' : this.ramming ? 'Belay' : 'Board alongside'
+      : this.touching ? 'Push off' : this.ramming ? 'Belay' : 'Close in'
     const escapeOrder = this.escaping ? 'Stand & fight' : 'Break away'
     if (this.readings.ramOrder.textContent !== ramOrder) this.readings.ramOrder.textContent = ramOrder
     if (this.readings.escapeOrder.textContent !== escapeOrder) this.readings.escapeOrder.textContent = escapeOrder
@@ -757,14 +765,17 @@ class SkyBattle extends Phaser.Scene {
         gun.side === side && gunBearsOn(this.player, gun, this.foe))
       syncBattery(el, side, this.player.guns, locked || (!!this.drill && this.drill !== 'fire'), bearing)
     }
-    const helmLocked = locked || (!!this.drill && !['dodge', 'fire', 'board', 'melee', 'return'].includes(this.drill))
+    const helmLocked = locked || this.watchBoarding.locked || (!!this.drill && !['dodge', 'fire', 'board', 'melee', 'return'].includes(this.drill))
     this.buttons.faster.disabled = helmLocked || this.player.throttle >= 3
     this.buttons.slower.disabled = helmLocked || this.player.throttle <= 0
     if (this.drill) {
-      const runUnderway = (this.drill === 'board' || this.drill === 'return') && this.ramming
-      this.buttons.coach.disabled = !this.ready || this.pausedDuel || runUnderway
-      if (this.drill === 'board' || this.drill === 'return')
-        this.buttons.coach.textContent = runUnderway ? 'Closing with the cutter…' : 'Close alongside'
+      const approaching = (this.drill === 'board' || this.drill === 'melee') && this.ramming
+      this.buttons.coach.disabled = !this.ready || this.pausedDuel || approaching || this.drill === 'return'
+      const meter = this.root.querySelector<HTMLProgressElement>('[data-boarding-meter]')!
+      meter.hidden = this.drill !== 'melee'
+      meter.value = this.watchBoarding.progress
+      if (this.drill === 'board' || this.drill === 'melee')
+        this.buttons.coach.textContent = approaching ? (this.drill === 'melee' ? 'Holding alongside…' : 'Approaching the rail…') : 'Board alongside'
       if (this.drill === 'fire') {
         const gun = this.player.guns[0]
         const linedUp = gunBearsOn(this.player, gun, this.foe)
@@ -773,7 +784,7 @@ class SkyBattle extends Phaser.Scene {
       }
     }
     this.buttons.escape.disabled = locked || !!this.drill
-    this.buttons.ram.disabled = locked || (!!this.drill && !['board', 'melee', 'return'].includes(this.drill))
+    this.buttons.ram.disabled = locked || this.watchBoarding.locked || (!!this.drill && !['board', 'melee', 'return'].includes(this.drill))
     this.buttons.ram.setAttribute('aria-pressed', String(this.ramming))
     this.buttons.escape.setAttribute('aria-pressed', String(this.escaping))
   }
@@ -786,11 +797,10 @@ class SkyBattle extends Phaser.Scene {
       this.foe.hull -= 15 + this.opts.gunLevel * 3
     }
     if (this.drill === 'melee' || this.drill === 'return') {
-      this.player.x = this.foe.x + (this.drill === 'melee' ? 57 : 95)
-      this.player.heading = Math.PI
-      this.touching = this.drill === 'melee'
-      this.contact.armed = !this.touching
-      this.crew.enemy = 2.5
+      this.player.x = this.foe.x + 28
+      this.player.heading = this.foe.heading
+      this.watchBoarding = this.drill === 'return' ? { progress: 1, locked: true } : { progress: 0, locked: false }
+      this.contact.armed = false
     }
     if (this.drill === 'debrief') this.crew.enemy = 0
     if (this.drill === 'dodge') this.startRun()
@@ -810,8 +820,8 @@ class SkyBattle extends Phaser.Scene {
       dodge: 'Steer to the buoy',
       fire: 'Line up port gun',
       board: 'Close alongside',
-      melee: 'Push off',
-      return: 'Close alongside',
+      melee: 'Board alongside',
+      return: 'Boarding in progress…',
       debrief: 'Leave the exercise',
     }[this.drill]
     this.buttons.skip.hidden = this.drill === 'debrief'
@@ -822,10 +832,12 @@ class SkyBattle extends Phaser.Scene {
     if (stage === this.drill) return
     this.drill = stage
     this.opts.drill!.onCheckpoint(stage)
-    this.player.throttle = 0
-    this.player.vx = this.player.vy = this.player.angularSpeed = this.player.heel = 0
-    this.course = undefined
-    this.ramming = false
+    if (stage !== 'melee') {
+      this.player.throttle = 0
+      this.player.vx = this.player.vy = this.player.angularSpeed = this.player.heel = 0
+      this.course = undefined
+      this.ramming = false
+    }
     this.chalk = undefined
     this.shots.length = 0
     if (stage === 'board') {
@@ -833,7 +845,7 @@ class SkyBattle extends Phaser.Scene {
       Object.assign(this.foe, { x: 360, y: mid, vx: 0, vy: 0, heading: Math.PI / 2 })
       Object.assign(this.player, { x: 495, y: mid, heading: Math.PI })
     }
-    if (stage === 'melee') this.foe.vx = this.foe.vy = 0
+    if (stage === 'return') Object.assign(this.foe, { vx: 0, vy: 0, angularSpeed: 0, heel: 0, throttle: 0 })
     if (stage === 'dodge') this.startRun()
     this.drawCoach()
     this.syncHUD()
@@ -1141,7 +1153,11 @@ class SkyBattle extends Phaser.Scene {
     const left = this.pressed.has('a') || this.pressed.has('arrowleft')
     const right = this.pressed.has('d') || this.pressed.has('arrowright')
     let helm = Number(right) - Number(left)
-    if (this.ramming) {
+    if (this.ramming && this.drill) {
+      const assist = boardingHelm(this.player, this.foe)
+      helm = assist.helm
+      this.player.throttle = assist.throttle
+    } else if (this.ramming) {
       const target = this.ramTarget ?? this.foe
       const lead = Math.min(1.65, Math.hypot(target.x - this.player.x, target.y - this.player.y) / 115)
       this.course = { x: target.x + target.vx * lead, y: target.y + target.vy * lead }
@@ -1158,7 +1174,7 @@ class SkyBattle extends Phaser.Scene {
         if (this.drill === 'dodge') this.player.throttle = Math.abs(turn) > 1.15 ? 0 : distance < 52 ? 1 : 2
       }
     }
-    if (this.drill !== 'briefing' && this.drill !== 'debrief') moveShip(this.player, helm, dt, this.wind)
+    if (this.drill !== 'briefing' && this.drill !== 'debrief' && !this.watchBoarding.locked) moveShip(this.player, helm, dt, this.wind)
     if (this.salvageView && this.opts.salvageLoad) {
       this.player.x = clamp(this.player.x, 24, this.area.width - 24)
       this.player.y = clamp(this.player.y, this.area.top + 22, this.area.bottom - 22)
@@ -1250,9 +1266,14 @@ class SkyBattle extends Phaser.Scene {
       }
       return
     }
-    if (!this.drill || ['board', 'melee', 'return'].includes(this.drill)) {
+    if (this.drill === 'return') {
+      exchangeBlows(this.crew, dt)
+      if (!this.crew.enemy) this.teach('debrief')
+      return
+    }
+    if (!this.drill || this.drill === 'board' || this.drill === 'melee') {
       const wasTouching = this.touching
-      const hit = contactStep(p, this.foe, this.crew, this.contact, dt)
+      const hit = contactStep(p, this.foe, this.crew, this.contact, dt, !this.drill)
       this.touching = hit.touching
       if (hit.damage > 0) {
         if (!this.events.emit('sky:impact', { ...hit.contact, damage: hit.damage })) {
@@ -1261,14 +1282,12 @@ class SkyBattle extends Phaser.Scene {
         }
         this.saveIn = 0
       }
-      if (this.drill === 'board' && this.touching) this.teach('melee')
-      else if (this.drill === 'melee') {
-        // The Watch holds back its final hands until the captain practices shearing away.
-        this.crew.player = Math.max(1, this.crew.player)
-        this.crew.enemy = Math.max(1, this.crew.enemy)
-        if (wasTouching && !this.touching) this.teach('return')
-      } else if (this.drill === 'return' && !this.crew.enemy) this.teach('debrief')
-      else if (!this.drill) {
+      if (this.drill) {
+        const eligible = alongside(p, this.foe)
+        if (this.drill === 'board' && eligible) this.teach('melee')
+        prepareBoarding(this.watchBoarding, eligible, dt)
+        if (this.watchBoarding.locked) this.teach('return')
+      } else {
         if (wasTouching !== this.touching) {
           this.saveIn = 0
           this.hudIn = 0

@@ -65,7 +65,7 @@ export const COACH: Record<DrillStage, { chapter: string; title: string; text: s
   briefing: {
     chapter: 'Harbor Watch',
     title: 'Take the helm',
-    text: 'You command the cream-sailed Wayfarer. The cutter marked WATCH · LARK will fire chalk rounds. Your cargo, coins and hull are safe. Dodge one round, fire your port gun, and feel what happens when the hulls meet.',
+    text: 'You command the cream-sailed Wayfarer. The cutter marked WATCH · LARK will fire chalk rounds. Your cargo, coins and hull are safe. Dodge one round, fire your port gun, and board the cutter alongside.',
   },
   dodge: {
     chapter: '01 / 03 · Helm',
@@ -79,22 +79,22 @@ export const COACH: Record<DrillStage, { chapter: string; title: string; text: s
   },
   board: {
     chapter: '03 / 03 · Close action',
-    title: 'Bring the hulls together',
-    text: 'Turn your bow into the cutter’s rail. A square hit hurts their hull more than yours. A slow approach preserves the prize. Both crews start fighting the moment the hulls touch.',
+    title: 'Come alongside the cutter',
+    text: 'Bring your rails close and parallel. Tap Board alongside for helm assistance, or steer in yourself. A bow-on collision costs hull and leaves the crews aboard.',
   },
   melee: {
     chapter: '03 / 03 · Close action',
-    title: 'Shear away from the cutter',
-    text: 'The hull blow landed once. Watch both crew bars fall while the rails touch. Push off or steer clear and the crews stop fighting.',
+    title: 'Hold your rails together',
+    text: 'Stay abreast while the lines go across. Watch the boarding meter fill. You can steer clear before the lines lock.',
   },
   return: {
     chapter: '03 / 03 · Close action',
-    title: 'Come alongside for their surrender',
-    text: 'The crew bars held at separation. Close gently and stay in contact until the Watch training party yields. Keep the hull afloat.',
+    title: 'The lines are fast',
+    text: 'Both hulls are held together. Watch the two crew meters as the boarding parties fight. The helm and guns return when the action ends.',
   },
   debrief: {
     chapter: 'Watch exercise complete',
     title: 'Cleared for the skyway',
-    text: 'Their crew yielded with the hull afloat. In a live encounter that leaves a prize to negotiate over. A wreck leaves no ship to command. Use Break away to leave a fight at the edge.',
+    text: 'Their crew yielded with the hull afloat. In the skyways, boarding brings their full purse aboard. You can take cargo and scuttle the hull, or commission it with a captain. Dock to bank the gold.',
   },
 }

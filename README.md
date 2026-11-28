@@ -20,7 +20,7 @@ A wreck offers half its marked purse. Boarding offers the whole purse. Prize che
 
 ## At battle stations
 
-Harbormaster Vale and the shipyard offer a free Harbor Watch chalk-round exercise. You can cast off from Sunstep immediately for a protected first voyage. Dodge a signaled chalk shot, fire your single port cannon, then make rail contact, push off, and return for the Watch’s surrender. The exercise saves at each lesson. You can skip it or practice again at a shipyard.
+Harbormaster Vale and the shipyard offer a free Harbor Watch chalk-round exercise. You can cast off from Sunstep immediately for a protected first voyage. Dodge a signaled chalk shot, fire your single port cannon, then bring your rails alongside, hold while the lines are thrown, and watch the boarding parties decide the result. The exercise saves at each lesson. You can skip it or practice again at a shipyard.
 
 | Order | Control |
 | --- | --- |
@@ -28,7 +28,8 @@ Harbormaster Vale and the shipyard offer a free Harbor Watch chalk-round exercis
 | Change throttle | W / S or up / down arrows |
 | Fire in the Skyways | Tap Fire or press Space. Each short mark identifies one loaded gun bearing on an engaged ship. A single order can fire bow and rail mounts at different opponents. |
 | Fire in the Harbor Watch or battle test | Tap a rail or press Q / E. Space fires the facing rail. The 1 and 2 keys fire port, 3 and 4 fire starboard. |
-| Close in, or push off if the hulls touch | B |
+| Board alongside (campaign and Harbor Watch) | B. Hold parallel before the lines lock. |
+| Close in or push off at contact (battle tester) | B |
 | Break away | R |
 | Pause | P |
 
@@ -36,7 +37,7 @@ The schooner can pivot while hove to. At full ahead it banks through a wider arc
 
 Copperfall also sells a separate bow chaser and two upgrades that improve its reach, damage and reload time. The first five rail refits add a single cannon each. Later refits bring total armament to 10, 16, 24, 36, and finally 48. The two rails reload independently, one gun at a time on each rail. Firing a rail commits every loaded gun on that side. The first barrels fire immediately and the rest roll down the rail as you steer. On the battle test’s starting gunship, you can fire early at 1/3 or 2/3 ready, or hold for all three rounds. Firing early preserves progress on the next gun. Pick the Capital gunship in the battle test to try 24 guns per rail against an armored flagship. [Campaign crossfire](battle-test.html?trial=gunnery) opens the live Skyways controls with a bow chaser and four rail guns between two raiders. It runs entirely in memory.
 
-An impact costs hull on both ships. A bow striking a rail squarely inflicts more damage on the rail. Close gently to keep a prize afloat. The boarding parties exchange blows at the touching rails while both crew bars fall. Steer clear or push off to disengage. Both crew bars retain their remaining strength. Crew size, veterans and leadership increase the strength you bring to the fight. An enemy with zero crew strength and a surviving hull strikes colors.
+An impact costs hull on both ships. A bow striking a rail squarely inflicts more damage on the rail. Close gently to keep a prize afloat. In the campaign and Harbor Watch exercise, hold alongside for 1.35 seconds to lock the lines. Before they lock you can steer clear. Once they lock, both ships hold position and the crews fight until one yields. The battle tester uses immediate contact melee and allows pushing off. Crew size, veterans and leadership increase the strength you bring to the fight. An enemy with zero crew strength and a surviving hull strikes colors.
 
 Open the destination’s **Raider lookout** before sailing. It appraises your purse and commercial crates at their home-port list prices. It shows the possible toll, the usual demand and the most likely enemy. A richer manifest attracts more dangerous ships on average. Your first passage and the Harbor Watch exercise are free.
 
