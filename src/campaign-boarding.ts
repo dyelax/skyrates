@@ -27,11 +27,11 @@ export function alongside(a: Vessel, b: Vessel) {
   )
 }
 
-export function prepareBoarding(boarding: BoardingState, eligible: boolean, dt: number) {
+export function prepareBoarding(boarding: BoardingState, eligible: boolean, dt: number, lineHandling=0) {
   if (boarding.locked) return
   boarding.progress = Math.max(
     0,
-    Math.min(1, boarding.progress + (eligible ? dt : -2 * dt) / BOARDING_SECONDS),
+    Math.min(1, boarding.progress + (eligible ? dt / (1-.08*lineHandling) : -2*dt) / BOARDING_SECONDS),
   )
   if (boarding.progress >= 1 - 1e-9) {
     boarding.progress = 1

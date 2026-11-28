@@ -17,18 +17,16 @@ export type CaptainPerk = keyof typeof CAPTAIN_PERKS
 export const NEGOTIATION = ['broker', 'readRoom', 'articles', 'charter'] as const
 export const LAST_CAPTAIN_LEVEL = 1 + Object.keys(CAPTAIN_PERKS).length
 
-export const CREW_PROFILES = {
-  wren: { name:'Wren Pell', trait:'A steady watchkeeper.', command:2 },
-  kit: { name:'Kit Venn', trait:'A quick-eyed navigator.', command:1 },
-} as const
-export type SailorId = keyof typeof CREW_PROFILES
-export const WAYFARER_BERTHS = { deckhand:2, mate:1 } as const
+import { CREW_PROFILES, STARTING_HANDS, specialtyGrade, specialtyEffect, type SailorId } from './crew-specialties'
+export { CREW_PROFILES, type SailorId } from './crew-specialties'
+export const WAYFARER_BERTHS = { mate:1 } as const
 export interface ServingHand {
   id: SailorId
   role: 'deckhand' | 'mate' | 'captain'
   deckXP: number
   mateXP: number
   coached: boolean
+  training?: number
 }
 
 export type Commander = 'hired' | 'mate' | 'skipper'
@@ -51,6 +49,8 @@ export interface CommandRegister {
 }
 
 export type PrizeCommand =
+  | { type:'hireSailor'; sailor:SailorId }
+  | { type:'trainSpecialty'; sailor:SailorId; fromGrade:number }
   | { type: 'prepareCommand'; course: Preparation; sailor?: SailorId }
   | { type: 'offerCommand'; id: number }
   | { type: 'commissionPrize'; id: number; commander: Commander }
@@ -58,7 +58,7 @@ export type PrizeCommand =
   | { type: 'unloadPrize'; id: number; remaining: number }
 
 export function newRegister(): CommandRegister {
-  const aboard = (Object.keys(CREW_PROFILES) as SailorId[]).map(id =>
+  const aboard = STARTING_HANDS.map(id =>
     ({id, role:'deckhand' as const, deckXP:0, mateXP:0, coached:false}))
   return { hired: false, aboard, perks: [], prizes: [] }
 }
@@ -89,12 +89,15 @@ export function qualifiedMate(state: GameState) {
 
 export function creditMission(state: GameState) {
   for (const hand of state.command.aboard) {
+    const oldGrade = specialtyGrade(hand)
     const before = handLevel(hand)
     const xp = hand.coached ? 2 : 1
     hand.coached = false
     if (hand.role === 'deckhand') hand.deckXP += xp
     else hand.mateXP += xp
     const level = handLevel(hand)
+    const grade = specialtyGrade(hand)
+    if(grade>oldGrade)state.pendingNotices.push(CREW_PROFILES[hand.id].name+' reached '+CREW_PROFILES[hand.id].specialty+' '+grade+'. '+specialtyEffect(hand.id,grade))
     if (level > before) {
       const name = CREW_PROFILES[hand.id].name
       state.pendingNotices.push(level === 2
@@ -112,7 +115,7 @@ export function handRecord(hand: ServingHand) {
     ? level === 3 ? 'Qualified for independent command.' : `First-mate service: ${hand.mateXP}/${COMMAND_TRAINING.roleXP} XP toward independent command.`
     : level >= 2 ? 'Watch leader. Eligible for the first-mate berth at Copperfall.' :
       `Deck service: ${hand.deckXP}/${COMMAND_TRAINING.roleXP} XP toward watch leader.`
-  return `${person.name} · ${role} · Level ${level}. ${person.trait} Command ${person.command + level-1}. ${step}`
+  return `${person.name} · ${role} · Level ${level}. ${person.trait} ${person.specialty} ${specialtyGrade(hand)}. Command ${person.command + level-1}. ${step}`
 }
 
 export function officerOffer(state: GameState, course: Preparation, sailor?: SailorId) {
@@ -134,13 +137,13 @@ export function officerOffer(state: GameState, course: Preparation, sailor?: Sai
     case 'standDown': return {
       title:`Return ${name} to deck duty`, cost:0,
       detail:'Free the first-mate berth. This sailor keeps all service, stats and qualifications.',
-      eligible:!!hand && hand.role === 'mate' && aboard.filter(other => other.role === 'deckhand').length < WAYFARER_BERTHS.deckhand,
+      eligible:!!hand && hand.role === 'mate',
     }
     case 'coach': return {
       title:`Coach ${name} for the next job`, cost:COMMAND_TRAINING.coaching,
       detail:hand?.coached ? 'Coaching booked. The next completed job earns this sailor 2 service XP.' :
         'Every assigned hand earns 1 service XP per completed freight run, buyer order, civic order, rescue or beacon commission. Coaching doubles this sailor’s next award.',
-      eligible:!!hand && !hand.coached && (hand.role === 'deckhand' ? handLevel(hand) === 1 : handLevel(hand) === 2),
+      eligible:!!hand && !hand.coached && (specialtyGrade(hand)<3 || (hand.role === 'deckhand' ? handLevel(hand) === 1 : handLevel(hand) === 2)),
     }
   }
 }
@@ -208,6 +211,7 @@ export function validRegister(v:unknown, voyages:number, primary:AbilityId | nul
   const seen = new Set<string>()
   function checkSailor(hand:unknown, captain:boolean) {
     if (!object(hand) || typeof hand.id !== 'string' || !Object.hasOwn(CREW_PROFILES,hand.id) || seen.has(hand.id) ||
+        (hand.training !== undefined && (!integer(hand.training) || hand.training<1 || hand.training>3)) ||
         !integer(hand.deckXP) || !integer(hand.mateXP) || typeof hand.coached !== 'boolean' ||
         (captain ? hand.role !== 'captain' : hand.role !== 'deckhand' && hand.role !== 'mate') ||
         ((hand.mateXP > 0 || hand.role !== 'deckhand') && hand.deckXP < COMMAND_TRAINING.roleXP) ||
@@ -216,8 +220,7 @@ export function validRegister(v:unknown, voyages:number, primary:AbilityId | nul
     return true
   }
   if (!v.aboard.every(hand => checkSailor(hand,false)) ||
-    v.aboard.filter(hand => hand.role === 'mate').length > WAYFARER_BERTHS.mate ||
-    v.aboard.filter(hand => hand.role === 'deckhand').length > WAYFARER_BERTHS.deckhand) return false
+    v.aboard.filter(hand => hand.role === 'mate').length > WAYFARER_BERTHS.mate) return false
   const learned = new Set<CaptainPerk>()
   if (primary) learned.add(primary)
   if (v.perks.length && !primary) return false
@@ -237,5 +240,5 @@ export function validRegister(v:unknown, voyages:number, primary:AbilityId | nul
     ids.add(p.id)
     return !!profile && typeof p.hull === 'number' && Number.isFinite(p.hull) && p.hull > 0 && p.hull <= profile.hull
   })
-  return validPrizes && seen.size === Object.keys(CREW_PROFILES).length
+  return validPrizes && STARTING_HANDS.every(id=>seen.has(id))
 }

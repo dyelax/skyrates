@@ -1,3 +1,4 @@
+import { shipyardCrew } from './shipyard-crew'
 import { refitCard } from './shipyard-refits'
 import { prizeRoom, PRIZE_VALUE_PER_SPACE } from './harbor-stores'
 import { factionName, shipIdentity, homeRiskBand } from './world-factions'
@@ -20,7 +21,7 @@ import { buyerQuantity, buyerTerms, chartObjectives } from './objectives'
 import {
   CAPTAIN_PERKS, CAPTAIN_XP_PER_LEVEL, LAST_CAPTAIN_LEVEL, NEGOTIATION,
   canLearnPerk, captainPoints, handRecord, hasCaptainPerk, qualifiedMate,
-  encounterId, laneTraffic, prizeProfile, worldOpponent, worldCombatLoad, rollPirate, type CaptainPerk, CREW_PROFILES, type SailorId,
+  encounterId, laneTraffic, prizeProfile, worldOpponent, worldCombatLoad, rollPirate, type CaptainPerk, CREW_PROFILES,
   GOODS,
   GOOD_IDS,
   INVOICE_COST,
@@ -29,12 +30,10 @@ import {
   boardingStrength,
   fullCrewStrength,
   commandReadiness,
-  officerOffer,
   prizeManifest,
   skipperTerms,
   COMMANDER_NAMES,
   RAIDER_PROFILES,
-  type Preparation,
   type Commander,
   forecastText,
   raiderForecast,
@@ -310,25 +309,6 @@ function civic(state: GameState, ui: Controls) {
     <div class="sk-actions">${ui.button(city.market, () => ui.go('market'), { secondary: true })}${ui.button(city.yard, () => ui.go('shipyard'), { secondary: true })}</div>`
 }
 
-function commandDesk(state: GameState, ui: Controls) {
-  if (state.port !== 'copperfall') return ''
-  const button = (course: Preparation, sailor?: SailorId) => {
-    const offer = officerOffer(state,course,sailor)
-    const label = offer.title + (offer.cost ? ' · ' + coins(offer.cost) : '')
-    return ui.button(label, () => ui.act({type:'prepareCommand',course,sailor}),
-      {disabled:!offer.eligible || state.coins < offer.cost})
-  }
-  const crew = state.command.aboard.map(hand => {
-    const job = hand.role === 'deckhand' ? 'appoint' : 'standDown'
-    const course = officerOffer(state,'coach',hand.id)
-    return `<li><div><h3>${CREW_PROFILES[hand.id].name}</h3><p>${handRecord(hand)}</p>${hand.coached ? '<p>Coaching booked for the next job.</p>' : ''}
-      <div class="sk-actions">${button(job,hand.id)} ${course.eligible ? button('coach',hand.id) : ''}</div></div></li>`
-  }).join('')
-  return `<article class="sk-card"><h2>Command desk</h2><p>${officerOffer(state,'hire').detail}</p>${button('hire')}
-    <h3>Wayfarer watch bill</h3><p>Two deck berths · one first-mate berth. Each assigned hand earns 1 service XP per completed freight run, buyer order, civic order, rescue or beacon commission. Paid coaching doubles one sailor’s next award.</p>
-    <ul class="sk-offers">${crew}</ul></article>`
-}
-
 function mooredPrizes(state: GameState, ui: Controls) {
   const local = state.command.prizes.filter(ship => ship.port === state.port)
   if (!local.length) return ''
@@ -356,10 +336,10 @@ function shipyard(state: GameState, ui: Controls) {
     `<button type="button" aria-pressed="${id === tab}" data-action="${ui.register(() => { ui.settings.yardTab = id; ui.refresh() })}">${label}</button>`
   const tabs = `<nav class="yard-tabs" aria-label="Shipyard">${tabButton('refits', 'Refits')}${tabButton('crew', 'Crew')}</nav>`
   const content = tab === 'refits' ? refitCard(state, ui) :
-    `<div class="sk-stack">${commandDesk(state,ui)}<article class="sk-card"><h2>Ship’s company</h2>
+    `<div class="sk-stack"><article class="sk-card"><h2>Ship’s company</h2>
       <p>${state.ship.crew} aboard · Crew health ${Number(boardingStrength(state).toFixed(1))} / ${Number(fullCrewStrength(state).toFixed(1))}</p>
       ${state.ship.wounds ? ui.button('Treat wounded crew · free', () => ui.act({type:'treatCrew'})) : ''}
-      ${offers(['crew', 'veteran'])}</article>${mooredPrizes(state,ui)}</div>`
+      ${offers(['crew', 'veteran'])}</article>${shipyardCrew(state, ui)}${mooredPrizes(state,ui)}</div>`
   return heading(PORTS[state.port].name, CITY_ECONOMY[state.port].yard, metric('Purse', coins(state.coins))) + tabs + content
 }
 

@@ -13,6 +13,7 @@ export interface ContactClock {
 
 export interface BattleSnapshot {
   version: 1
+  lineHandling?: number
   worldActor?: string
   player: Vessel
   enemy: Vessel
@@ -55,6 +56,7 @@ export function validBattleSnapshot(v: unknown): v is BattleSnapshot {
       v.support.every(s => record(s) && typeof s.id === 'string' && s.id.length > 0 && s.id.length <= 100 && vessel(s.vessel, true) && nonnegative(s.nextOrder))))
     && nonnegative(v.playerCrew) && nonnegative(v.enemyCrew)
     && record(v.area) && finite(v.area.top) && finite(v.area.bottom) && v.area.bottom > v.area.top
+    && (v.lineHandling === undefined || (finite(v.lineHandling) && Number.isInteger(v.lineHandling) && v.lineHandling>=1 && v.lineHandling<=3))
     && (v.boarding === undefined || (record(v.boarding) && nonnegative(v.boarding.progress) && v.boarding.progress <= 1 &&
       typeof v.boarding.locked === 'boolean' && (v.boarding.locked === (v.boarding.progress === 1))))
     && record(v.contact) && typeof v.contact.armed === 'boolean' && nonnegative(v.contact.clearSeconds)

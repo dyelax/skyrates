@@ -212,7 +212,7 @@ function fightTick(
   const crew = { player: battle.playerCrew, enemy: battle.enemyCrew }
   if (!boarding.locked) {
     if (player.hull && enemy.hull) contactStep(player, enemy, crew, battle.contact, dt, false)
-    if (player.hull > 0 && enemy.hull > 0) prepareBoarding(boarding, alongside(player, enemy), dt)
+    if (player.hull > 0 && enemy.hull > 0) prepareBoarding(boarding, alongside(player, enemy), dt, battle.lineHandling)
     if (boarding.locked) {
       for (const ship of [player, enemy]) {
         ship.vx = 0

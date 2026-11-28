@@ -1,6 +1,7 @@
 import { FITTING_LIMIT, validFitting, type FlightFittings } from './flight-fittings'
 import { cargoUsed, carryPrizeGold, migratePrizeGold, tradePrizeCargo, PRIZE_VALUE_PER_SPACE, type HarborStores, type PrizeTrade } from './harbor-stores'
 export { cargoUsed } from './harbor-stores'
+import { PORT_CANDIDATE, canHireSailor, servingGrade, specialtyGrade, specialtyLessonCost, starterHand } from './crew-specialties'
 import { joinRescue } from './world-skirmishes'
 import { shipIdentity, trafficArmament, civicFit, recordPiracy, finishFactionFight, recordVesselTaking, settleShipGold, validStanding, type PoliticalStanding, type PoliticalDeed } from './world-factions'
 import { fitBowGun } from './world-gunnery'
@@ -305,7 +306,7 @@ export function cityService(state: GameState) {
 }
 
 export function fullCrewStrength(state: GameState): number {
-  return (state.ship.crew + 1.5 * state.ship.veterans) * (hasCaptainPerk(state, 'leader') ? 1.25 : 1)
+  return (state.ship.crew + 1.5 * state.ship.veterans + .25*servingGrade(state,'wren')) * (hasCaptainPerk(state, 'leader') ? 1.25 : 1)
 }
 
 export function boardingStrength(state: GameState): number {
@@ -358,7 +359,7 @@ export function freightOffer(state: GameState): Omit<Freight, 'from'> | null {
     return { to: contract.to, pay: contract.pay, special: true }
   }
   const to = PORTS[state.port].mailTo
-  return { to, pay: BONDED_MAIL.basePay + BONDED_MAIL.payPerDay * routeDays(state.port, to), special: false }
+  return { to, pay: BONDED_MAIL.basePay + BONDED_MAIL.payPerDay * routeDays(state.port, to) + 2*servingGrade(state,'kit'), special: false }
 }
 
 export function upgradeOffer(state: GameState, upgrade: UpgradeId): UpgradeOffer {
@@ -774,7 +775,8 @@ export function worldCombatLoad(state: GameState) {
   const pirate=leg.pirate?.opponent ?? (actor?.kind==='raider' && leg.flight
     ? RAIDER_PROFILES.find(p=>p.id===trafficArmament(leg.flight!,actor).id)?.id : undefined)
   const manifest = merchant ? {...merchant.cargo} : pirate ? prizeManifest(state,pirate,encounterId(leg)) : undefined
-  return manifest ? { manifest, free: state.ship.hold - cargoUsed(state), capacity:state.ship.hold } : undefined
+  const rigger=servingGrade(state,'paz')
+  return manifest ? { manifest, free: state.ship.hold - cargoUsed(state), capacity: state.ship.hold, ...(rigger ? {reach:29+5*rigger} : {}) } : undefined
 }
 
 function armWorldBattle(state: GameState, leg: Voyage): boolean {
@@ -789,6 +791,12 @@ function armWorldBattle(state: GameState, leg: Voyage): boolean {
     state.ship.cannons,
   )
   if (state.ship.bowRating) ship.bowGun=fitBowGun(state.ship.bowRating, hasCaptainPerk(state, 'gunner'))
+  const gunsmith=servingGrade(state,'bram')
+  if(gunsmith){
+    const factor=1-.04*gunsmith
+    for(const gun of ship.guns)gun.reload*=factor
+    if(ship.bowGun)ship.bowGun.reload*=factor
+  }
   const battle = launchWorldCombat(
     leg.flight,
     leg.hailed,
@@ -798,6 +806,7 @@ function armWorldBattle(state: GameState, leg: Voyage): boolean {
     leg.battle,
   )
   if (!battle) return false
+  if (!leg.battle && servingGrade(state,'nell')) battle.lineHandling=servingGrade(state,'nell')
   if (!leg.battle) battle.enemy.hull=Math.max(1,battle.enemy.maxHull-(actorFor(leg)?.wounds??0))
   leg.flight.playerTarget=leg.hailed
   leg.phase = 'battle'
@@ -1012,7 +1021,8 @@ function finishBattle(state: GameState, action: Extract<Command,{type:'resolveBa
   if (leg.battle) {
     // A checkpoint holds remaining strength for this entire fight, including earlier wounds.
     const wounds = fullCrewStrength(state) - Math.min(boardingStrength(state), leg.battle.playerCrew)
-    if (wounds > 0) state.ship.wounds = wounds
+    const previous=state.ship.wounds??0
+    if(wounds>previous)state.ship.wounds=previous+(wounds-previous)*(1-.12*servingGrade(state,'mara'))
   }
   const prizeLost = outcome === 'ownWreck' || outcome === 'mutualWreck' || outcome === 'lost'
     ? state.prizeCargo?.cost ?? 0 : 0
@@ -1109,6 +1119,8 @@ function settlePrize(state: GameState, action: Extract<PrizeCommand,{id:number}>
         const mate = qualifiedMate(state)
         if (!mate) return false
         captain = {...mate,role:'captain',coached:false}
+        if(!starterHand(mate.id) && state.ship.crew>state.ship.veterans) state.ship.crew--
+
         state.command.aboard = state.command.aboard.filter(hand => hand.id !== mate.id)
         break
       }
@@ -1235,8 +1247,28 @@ function applyDockCommand(state: GameState, action: Command): boolean {
       record(state, (action.type === 'storeCargo' ? 'Stored ' : 'Loaded ') + quantity + ' × ' + GOODS[good].name + ' at the ' + PORTS[port].name + ' warehouse.')
       return true
     }
+    case 'hireSailor': {
+      const offer=PORT_CANDIDATE[state.port]
+      if(!canHireSailor(state,action.sailor) || state.coins<offer.cost)return false
+      state.coins-=offer.cost
+      state.command.aboard.push({id:action.sailor,role:'deckhand',deckXP:0,mateXP:0,coached:false})
+      state.ship.crew=Math.min(24,state.ship.crew+1)
+      record(state,CREW_PROFILES[action.sailor].name+' signed on at '+PORTS[state.port].name+' for '+offer.cost+' crowns.')
+      return true
+    }
+    case 'trainSpecialty': {
+      const hand=state.command.aboard.find(h=>h.id===action.sailor)
+      if(!hand)return false
+      const grade=specialtyGrade(hand)
+      const cost=specialtyLessonCost(grade)
+      if(grade>=3 || action.fromGrade!==grade || state.coins<cost)return false
+      state.coins-=cost
+      hand.training=grade+1
+      record(state,CREW_PROFILES[hand.id].name+' trained in '+CREW_PROFILES[hand.id].specialty+' to grade '+hand.training+'.')
+      return true
+    }
     case 'prepareCommand': {
-      if (state.port !== 'copperfall' || !['hire','coach','appoint','standDown'].includes(action.course)) return false
+      if ((state.port !== 'copperfall' && action.course !== 'coach') || !['hire','coach','appoint','standDown'].includes(action.course)) return false
       const offer = officerOffer(state,action.course,action.sailor)
       if (!offer.eligible || state.coins < offer.cost) return false
       state.coins -= offer.cost
