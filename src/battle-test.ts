@@ -102,7 +102,7 @@ function trialRandom() {
   }
 }
 
-function showDesk(result?: TrialEnd, error = '') {
+function showDesk(result?: TrialEnd, error = '', practiceResult = '') {
   match++
   leaveBattle?.()
   leaveBattle = undefined
@@ -144,7 +144,8 @@ function showDesk(result?: TrialEnd, error = '') {
       ${result?.salvage ? '<span class="trial-salvage">'+salvageLabel(result.salvage)+'</span>' : ''}
       <span>${result ? PORTS[trialLocation].name + ' · ' : ''}${weather.summary} · ${weather.knots} kn ${weather.bearing} · ${weather.season}</span></div>
     <div class="actions">${result ? '<button id="change">Change setup</button>' : `<label class="sound"><input type="checkbox" id="sounds"${sound ? ' checked' : ''}> Battle sound</label>`}
-    <button id="fight" class="fight">${result ? 'Rematch' : 'Fight'}</button></div></footer>
+    ${!result ? '<a href="?trial=gunnery" id="gunnery" title="Practice the campaign Fire control with a bow chaser and two guns on each rail">Campaign crossfire</a>' : ''}<button id="fight" class="fight">${result ? 'Rematch' : 'Fight'}</button></div></footer>
+    ${practiceResult ? '<p role="status">Campaign crossfire · '+practiceResult+'</p>' : ''}
     ${error ? '<p role="alert">The battle chart could not load. Try Fight again.</p>' : ''}
     </div></section>`
   function change(event: Event) {
@@ -163,6 +164,11 @@ function showDesk(result?: TrialEnd, error = '') {
   desk.querySelectorAll('select').forEach(select => select.addEventListener('change', change))
   desk.querySelector('#sounds')?.addEventListener('change', event => {
     sound = (event.currentTarget as HTMLInputElement).checked
+  })
+  desk.querySelector('#gunnery')?.addEventListener('click', event => {
+    event.preventDefault()
+    history.replaceState(null,'','?trial=gunnery')
+    void openGunnery()
   })
   desk.querySelector('#change')?.addEventListener('click', () => {
     showDesk()
@@ -197,4 +203,21 @@ function showDesk(result?: TrialEnd, error = '') {
   })
 }
 
-showDesk()
+async function openGunnery() {
+  const id = ++match
+  setSessionSound(sound)
+  desk.innerHTML = '<div class="chart-loading" role="status">Opening campaign crossfire…</div>'
+  try {
+    const { mountGunneryTrial } = await import('./gunnery-trial-view')
+    if (id !== match) return
+    leaveBattle = mountGunneryTrial(desk, trialLocation, forecasts[weatherIndex].report, (result) => {
+      history.replaceState(null, '', location.pathname)
+      showDesk(undefined, '', result)
+      desk.querySelector<HTMLElement>('#gunnery')?.focus()
+    })
+  } catch {
+    if (id === match) showDesk(undefined, 'unavailable')
+  }
+}
+if (new URLSearchParams(location.search).get('trial') === 'gunnery') void openGunnery()
+else showDesk()

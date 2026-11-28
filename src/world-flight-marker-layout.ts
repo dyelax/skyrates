@@ -44,6 +44,6 @@ export function combatLabelPosition(player: Point, opponent: Point, enemy: boole
   const t = Math.max(0, Math.min(1, (155 - gap) / 95))
   const blend = t * t * (3 - 2 * t)
   return enemy
-    ? { x: opponent.x + 30 * blend, y: opponent.y - 36 }
-    : { x: player.x - 28 * blend, y: player.y - 36 + 67 * blend }
+    ? { x: opponent.x + 30 * blend, y: opponent.y - 60 }
+    : { x: player.x - 28 * blend, y: player.y + 63 }
 }

@@ -23,6 +23,7 @@ export class FlightHull extends T.Group {
   private lamp = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
   private rig = new T.Group()
   private propellers = [new T.Group(), new T.Group()]
+  private bowRating = -1
   private gunCount = -1
   private damage = -1
   constructor() {
@@ -31,12 +32,13 @@ export class FlightHull extends T.Group {
     this.scale.setScalar(1 / 8)
     this.add(this.rig)
   }
-  updateFit(guns: number, damage: number) {
-    if (this.gunCount === guns && this.damage === damage) return
+  updateFit(guns: number, damage: number, bowRating = 0) {
+    if (this.gunCount === guns && this.damage === damage && this.bowRating === bowRating) return
     this.clearFit()
+    this.bowRating = bowRating
     this.gunCount = guns
     this.damage = damage
-    const data = buildAirframe('wayfarer', GUN_POSITIONS.slice(0, guns))
+    const data = buildAirframe('wayfarer', GUN_POSITIONS.slice(0, guns), bowRating)
     const parts = new Map<string, { geometry: number[]; material: T.Material; parent: T.Group }>()
     const color = new T.Color()
     for (let t = 0; t < data.length; t += 3 * FLOATS_PER_VERTEX) {

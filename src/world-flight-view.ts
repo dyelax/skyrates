@@ -33,11 +33,11 @@ import {
   type WorldFlight,
 } from './world-flight'
 import { WorldFlightSky } from './world-flight-sky'
-import { battery, syncBattery } from './battle-battery'
-import { armamentLabel, armedSide } from './battle-model'
-import type { BattleSnapshot } from './battle-state'
+import { fireOnBearing, worldMounts, type MountAim } from './world-gunnery'
+import { armamentLabel } from './battle-model'
 import { boardingHelm } from './campaign-boarding'
-import { stepCampaignSky, fireWorldRail, pushWorldContact } from './world-combat'
+import type { BattleSnapshot } from './battle-state'
+import { stepCampaignSky, pushWorldContact } from './world-combat'
 import { raiderToll, tollSettlementLabel } from './raiders'
 import { beginAmbience, flightAmbience, soundEnabled, toggleSound } from './audio'
 import { worldAir } from './world-flight'
@@ -135,7 +135,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       <div class="flight-throttle"><button data-op="slower" aria-keyshortcuts="S ArrowDown" aria-label="Reduce throttle">−</button><div><strong data-f="throttle"></strong><span data-f="speed"></span></div><button data-op="faster" aria-keyshortcuts="W ArrowUp" aria-label="Increase throttle">+</button></div></div>
     <div class="flight-context"><button data-op="dock"></button><button data-op="hail"></button><button data-op="aid"></button><button data-op="provoke"></button><button data-op="cast">${icon('sailboat')} Cast off</button><span data-f="locked" hidden></span></div>
     <div class="flight-port-battery" hidden></div><div class="flight-combat-status" aria-live="polite" hidden></div>
-    <div class="flight-paused" hidden><strong>Flight paused</strong><p>A / D steers. W / S sets throttle. C holds a course. F docks or hails. M toggles the mini-map.</p><button data-op="sound" aria-label="Flight sound" aria-pressed="false"></button><button data-op="fullscreen" hidden>Full screen</button><button data-op="resume">Resume</button></div>`
+    <div class="flight-paused" hidden><strong>Flight paused</strong><p>A / D steers. W / S sets throttle. C holds a course. F docks or hails. Space fires the guns with a target. M toggles the mini-map.</p><button data-op="sound" aria-label="Flight sound" aria-pressed="false"></button><button data-op="fullscreen" hidden>Full screen</button><button data-op="resume">Resume</button></div>`
   host.replaceChildren(root)
   const get = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!
   const button = (op: string) => get<HTMLButtonElement>('[data-op="' + op + '"]')
@@ -431,7 +431,8 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
     }
     positionMarks()
   }
-  let fitted = 0,
+  let fittings = '',
+    lastFire = '',
     lastNotice = ''
   function combatHud() {
     const box = get<HTMLElement>('.flight-port-battery'),
@@ -439,16 +440,13 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       leg = state.voyage
     box.hidden = !battle || !!battle.terminal
     if (battle && !box.hidden) {
-      if (fitted !== battle.player.guns.length) {
-        fitted = battle.player.guns.length
+      const layout=battle.player.guns.length+':'+(battle.player.bowGun?.rating??0)
+      if (fittings !== layout) {
+        fittings = layout
+        lastFire=''
         box.innerHTML =
-          battery('port', fitted) +
-          battery('starboard', fitted) +
+          '<button class="flight-fire" data-op="fire" aria-keyshortcuts="Space Q E"><strong>Fire</strong><span></span></button>' +
           '<button data-op="grapple" aria-keyshortcuts="B">Close in</button><button data-op="evade" aria-keyshortcuts="R">Break away</button>'
-      }
-      for (const side of ['port', 'starboard'] as const) {
-        const btn = box.querySelector<HTMLButtonElement>('[data-action=' + side + ']')
-        if (btn) syncBattery(btn, side, battle.player.guns, paused || !!battle.boarding?.locked, false)
       }
       const lock = !!battle.boarding?.locked
       button('grapple').disabled = lock
@@ -482,7 +480,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
         action('refuse', 'Refuse') +
         '</div>' +
         `<details class="flight-appraisal"><summary>Appraise ship</summary><div>
-          <p>${foe.name} · ${armamentLabel(foe.cannons)} · ${foe.hull} hull. Their crew strength is ${foe.crew}. Yours is ${Number(boardingStrength(state).toFixed(2))}.</p>
+          <p>${foe.name} · ${armamentLabel(foe.cannons)}${'bowRating' in foe && foe.bowRating ? ' + bow chaser' : ''} · ${foe.hull} hull. Their crew strength is ${foe.crew}. Yours is ${Number(boardingStrength(state).toFixed(2))}.</p>
           <p>Their hold carries ${cargo.quantity} crates of ${GOODS[cargo.good].name.toLowerCase()}. ${commandReadiness(state)}</p>
           <p>${skipper.motive}${judgment}</p>
           <p>Yielding costs ${tollSettlementLabel(toll.settlement)}. Papers and bonded mail stay aboard.</p>
@@ -586,7 +584,29 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
     measureNavigator()
     updateMarks()
   }
+  function fireStatus(aims: MountAim[]) {
+    const button = root.querySelector<HTMLButtonElement>('[data-op=fire]')
+    if (!button || !battle || battle.terminal) return
+    const ship = battle.player
+    const directions = ['bow', 'port', 'starboard'] as const
+    const counts = directions.map((dir) => aims.filter((a) => a.mount === dir).length)
+    const fitted = directions.map((dir) =>
+      dir === 'bow' ? Number(!!ship.bowGun) : ship.guns.filter((g) => g.side === dir).length,
+    )
+    const stamp = counts.join(',') + ':' + fitted.join(',') + ':' + paused
+    if (stamp === lastFire) return
+    lastFire = stamp
+    button.disabled = paused || aims.length === 0
+    button.querySelector('span')!.textContent = ['Bow', 'Port', 'Stbd']
+      .flatMap((label, i) => (fitted[i] ? [label + ' ' + counts[i] + '/' + fitted[i]] : []))
+      .join(' · ')
+    const status =
+      aims.length + ' loaded ' + (aims.length === 1 ? 'gun bears' : 'guns bear') + ' on a hostile ship'
+    button.title = status
+    button.setAttribute('aria-label', 'Fire. ' + status + '. ' + button.querySelector('span')!.textContent)
+  }
   function paint(dt: number) {
+    const aims=battle?worldMounts(flight,battle):[]
     sky.render(
       flight,
       dt,
@@ -595,7 +615,10 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       battle,
       state.ship.cannons,
       !!state.garden,
+      state.ship.bowRating??0,
+      aims,
     )
+    fireStatus(aims)
     minimap.update(flight, waypoint, underway)
     if (Boolean(mapBounds) === navigator.hidden && !host.inert && !paused) measureNavigator()
     positionMarks()
@@ -676,8 +699,10 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
     if (battle?.boarding?.locked && !battle.terminal && ['port','starboard','fire','grapple','evade','course','faster','slower'].includes(op)) return
     if (battle && !battle.terminal) {
       if (op === 'port' || op === 'starboard' || op === 'fire') {
-        const side = op === 'fire' ? armedSide(battle.player, battle.enemy) : op
-        fireWorldRail(flight, battle, side, state.ship.guns)
+        if (fireOnBearing(flight, battle, state.ship.guns)) {
+          fireStatus(worldMounts(flight, battle))
+          checkpoint()
+        }
         hud()
         return
       }
@@ -800,7 +825,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       if (k === 'p') act('pause')
       else if (['q', 'e', ' ', 'b', 'r'].includes(k)) {
         if (battle)
-          act(({ q: 'port', e: 'starboard', ' ': 'fire', b: 'grapple', r: 'evade' } as Record<string, string>)[k])
+          act(({ q: 'fire', e: 'fire', ' ': 'fire', b: 'grapple', r: 'evade' } as Record<string, string>)[k])
       } else if (!paused && !battle?.boarding?.locked) {
         if (['a', 'arrowleft', 'd', 'arrowright'].includes(k)) {
           held.add(k)

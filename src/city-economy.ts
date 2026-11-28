@@ -68,7 +68,7 @@ export const CITY_ECONOMY: Record<PortId, CityEconomy> = {
     tradeLead:
       'Sunstep imports machinery and matched spindles for its orchard lifts. The yard’s heavy plating and cannon refits are exclusive to its proof slip.',
     stock: { provisions: 9, machinery: 30, governors: 3 },
-    upgrades: ['hull', 'guns', 'veteran', 'repair'],
+    upgrades: ['hull', 'guns', 'chaser', 'veteran', 'repair'],
     specialty: 'governors',
     order: {
       good: 'grafts',

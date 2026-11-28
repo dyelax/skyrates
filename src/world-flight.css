@@ -467,3 +467,14 @@
   font-weight: 500;
   color: #f3dab1;
 }
+
+.flight-world .flight-fire {
+  flex-direction: column;
+  gap: 2px;
+  border-color: #eac77d;
+}
+.flight-fire span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

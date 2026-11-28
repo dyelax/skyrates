@@ -251,6 +251,7 @@ export class FlightTown {
     cannons: number,
     damage: number,
     playerVisible: boolean,
+    bowRating=0,
   ) {
     this.townScene.visible =
       this.port === port &&
@@ -281,7 +282,7 @@ export class FlightTown {
     )
     cam.lookAt(x, 0, z)
     this.wayfarer.visible = playerVisible
-    this.wayfarer.updateFit(cannons, damage)
+    this.wayfarer.updateFit(cannons, damage, bowRating)
     this.wayfarer.turnProps(reduced ? 0 : now)
     this.wayfarer.position.set(
       (player.x - town.center.x) / unit,

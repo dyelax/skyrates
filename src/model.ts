@@ -1,6 +1,7 @@
 import { bankPrizeGold, carryPrizeGold, type HarborStores } from './harbor-stores'
 import { joinRescue } from './world-skirmishes'
 import { shipIdentity, trafficArmament, civicFit, recordPiracy, finishFactionFight, recordVesselTaking, settleShipGold, validStanding, type PoliticalStanding, type PoliticalDeed } from './world-factions'
+import { fitBowGun } from './world-gunnery'
 import { merchantShip } from './merchant-ships'
 import {
   startWorldPursuit,
@@ -77,6 +78,7 @@ export interface Ship {
   maxHull: number
   guns: number
   cannons: number
+  bowRating?: number
   crew: number
   veterans: number
   wounds?: number
@@ -377,14 +379,39 @@ function shipOffer(state: GameState, upgrade: UpgradeId): UpgradeOffer {
     case 'guns': {
       const fitted = nextCannonFit(ship.cannons, ship.guns)
       const added = fitted - ship.cannons
-      const early = ['', 'Add a starboard bow gun.', 'Fit a second port gun for a broadside.',
-        'Fit a second starboard gun for a broadside.', 'Fit a third port gun amidships.', 'Fit a third starboard gun amidships.']
+      const early = [
+        '',
+        'Add a starboard bow gun.',
+        'Fit a second port gun for a broadside.',
+        'Fit a second starboard gun for a broadside.',
+        'Fit a third port gun amidships.',
+        'Fit a third starboard gun amidships.',
+      ]
       return {
         name: added > 1 ? `Fit ${added} cannons` : added ? 'Fit another cannon' : 'Cannon refit',
-        description: early[ship.cannons] || (added ? `Build out both rails to ${fitted / 2} cannons each.` :
-          ship.guns < 5 ? 'Improve the guns already fitted on both rails.' : 'Both rails carry their full battery.'),
+        description:
+          early[ship.cannons] ||
+          (added
+            ? `Build out both rails to ${fitted / 2} cannons each.`
+            : ship.guns < 5
+              ? 'Improve the guns already fitted on both rails.'
+              : 'Both rails carry their full battery.'),
         cost: (70 + 40 * ship.guns) * Math.max(1, added),
         available: ship.guns < FITTED_CANNONS.length - 1 || added > 0,
+      }
+    }
+    case 'chaser': {
+      const rating = ship.bowRating ?? 0
+      return {
+        name: rating ? 'Upgrade bow chaser' : 'Mount bow chaser',
+        description:
+          rating === 0
+            ? 'Fit a forward-facing gun. Your rail cannons stay in place.'
+            : rating === 3
+              ? 'The bow chaser is fully upgraded.'
+              : 'Increase the bow gun’s range and damage and shorten its reload.',
+        cost: [85, 145, 235, 0][rating],
+        available: rating < 3,
       }
     }
     case 'crew':
@@ -741,6 +768,7 @@ function armWorldBattle(state: GameState, leg: Voyage): boolean {
     hasCaptainPerk(state, 'gunner'),
     state.ship.cannons,
   )
+  if (state.ship.bowRating) ship.bowGun=fitBowGun(state.ship.bowRating, hasCaptainPerk(state, 'gunner'))
   const battle = launchWorldCombat(
     leg.flight,
     leg.hailed,
@@ -1336,6 +1364,9 @@ function applyDockCommand(state: GameState, action: Command): boolean {
           ship.cannons = nextCannonFit(ship.cannons, ship.guns)
           ship.guns += 1
           break
+        case 'chaser':
+          ship.bowRating=(ship.bowRating??0)+1
+          break
         case 'crew':
           ship.crew += 2
           break
@@ -1479,6 +1510,7 @@ function validShip(value: unknown): value is Ship {
     integer(value.guns) &&
     integer(value.cannons, 1) &&
     value.cannons <= GUN_POSITIONS.length &&
+    (value.bowRating === undefined || (integer(value.bowRating, 1) && value.bowRating <= 3)) &&
     integer(value.crew, 1) &&
     (value.wounds === undefined || (typeof value.wounds === 'number' && Number.isFinite(value.wounds) && value.wounds >= 0)) &&
     integer(value.veterans) &&

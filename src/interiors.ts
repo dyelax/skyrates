@@ -342,13 +342,14 @@ function shipyard(state: GameState, ui: Controls) {
       CITY_ECONOMY[state.port].yard,
       metric('Purse', coins(state.coins)) + metric('Hull', `${state.ship.hull} / ${state.ship.maxHull}`),
     ) +
-    `<div class="sk-layout"><div class="sk-stack"><article class="sk-card"><div class="sk-card-head"><h2>Refit the schooner</h2></div>${offers(['hold', 'hull', 'guns', 'repair'])}</article>
+    `<div class="sk-layout"><div class="sk-stack"><article class="sk-card"><div class="sk-card-head"><h2>Refit the schooner</h2></div>${offers(['hold', 'hull', 'guns', 'chaser', 'repair'])}</article>
     <article class="sk-card"><div class="sk-card-head"><h2>Ship’s crew</h2></div><p>Crew health · ${Number(boardingStrength(state).toFixed(1))} / ${Number(fullCrewStrength(state).toFixed(1))}</p>
     ${state.ship.wounds ? ui.button('Treat wounded crew · free', () => ui.act({type: 'treatCrew'})) : ''}${offers(['crew', 'veteran'])}</article>${commandDesk(state,ui)}${mooredPrizes(state,ui)}</div>
     <details class="sk-fold sk-ledger-fold"><summary>Ship’s register</summary>${details([
       ['Hull integrity', `${state.ship.hull} / ${state.ship.maxHull}`],
       ['Hold capacity', `${state.ship.hold} units`],
-      ['Cannons fitted', state.ship.cannons],
+      ['Cannons fitted', state.ship.cannons + (state.ship.bowRating ? 1 : 0)],
+      ['Bow chaser', state.ship.bowRating ? 'Grade '+state.ship.bowRating : 'Empty mount'],
       ['Gunnery rating', state.ship.guns],
       ['Crew aboard', state.ship.crew],
       ['Veterans', state.ship.veterans],

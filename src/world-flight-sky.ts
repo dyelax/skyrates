@@ -1,5 +1,7 @@
 import { drawNpcCrossfire } from './world-crossfire-art'
 import { drawBoardingLines } from './world-boarding-art'
+import { trafficArmament } from './world-factions'
+import type { MountAim } from './world-gunnery'
 import { PortPreview } from './world-flight-port-preview'
 import { drawSkyIslets } from './world-islet-art'
 import { BANK_STEP, MAX_POSE, POSE_WIDTH, drawBankedHull } from './battle-rig'
@@ -244,6 +246,8 @@ export class WorldFlightSky {
     battle?: BattleSnapshot,
     cannons = 1,
     repaired = false,
+    bowRating = 0,
+    aims: MountAim[] = [],
   ) {
     let c = this.background
     this.context = c
@@ -403,6 +407,7 @@ export class WorldFlightSky {
         cannons,
         damage,
         !battle || battle.player.hull > 0,
+        bowRating,
       )
     // Compose the opaque ground, transparent WebGL town and front cloud/ship effects
     // directly in the browser. No full-frame WebGL readback or second copy of the island.
@@ -414,13 +419,16 @@ export class WorldFlightSky {
     for (const actor of flight.traffic) {
       const foe = battle?.worldActor === actor.id ? battle.enemy : undefined
       if (foe && !foe.hull) continue
+      const fit = trafficArmament(flight, actor)
+      const bowRating = foe?.bowGun?.rating ?? ('bowRating' in fit ? (fit.bowRating ?? 0) : 0)
       this.drawShip(
         actor.ship,
         actor.kind === 'raider' ? 'raider-top' : actor.kind === 'tender' ? 'watch-top' : 'schooner-top',
         actor.kind === 'merchant' ? 76 : 69,
         reduced,
-        foe?.guns.length ?? 0,
-        foe ? hullDamageStage(foe.hull, foe.maxHull) : 0,
+        foe?.guns.length ?? fit.cannons,
+        foe ? hullDamageStage(foe.hull, foe.maxHull) : hullDamageStage(fit.hull - (actor.wounds ?? 0), fit.hull),
+        bowRating,
       )
       if (actor.behavior === 'struck') {
         const pos = this.project(actor.ship),
@@ -442,7 +450,8 @@ export class WorldFlightSky {
         c.restore()
       }
     }
-    if (!gpu && (!battle || battle.player.hull > 0)) this.drawShip(p, 'schooner-top', 83, reduced, cannons, damage)
+    if (!gpu && (!battle || battle.player.hull > 0))
+      this.drawShip(p, 'schooner-top', 83, reduced, cannons, damage, bowRating)
     this.combatFx.draw(
       c,
       (p) => this.project(p),
@@ -456,6 +465,33 @@ export class WorldFlightSky {
       this.projectiles(battle, dt, reduced)
     }
     if (weather === 'squall' || weather === 'rain') this.cloudLayer(1.12, 520, flight, reduced, true)
+    for (const aim of aims) this.mountMark(aim)
+  }
+  private mountMark(aim: MountAim) {
+    const muzzle = this.project(aim.muzzle),
+      tip = this.project({
+        x: aim.muzzle.x + Math.cos(aim.bearing) * 20,
+        y: aim.muzzle.y + Math.sin(aim.bearing) * 20,
+      })
+    const dx = tip.x - muzzle.x,
+      dy = tip.y - muzzle.y,
+      scale = 1 / (Math.hypot(dx, dy) || 1)
+    const x = dx * scale,
+      y = dy * scale,
+      length = Math.max(13, Math.min(23, 18 * this.scale))
+    const c = this.context
+    c.save()
+    c.lineCap = 'round'
+    c.beginPath()
+    c.moveTo(muzzle.x + x * 2, muzzle.y + y * 2)
+    c.lineTo(muzzle.x + x * length, muzzle.y + y * length)
+    c.lineWidth = 4
+    c.strokeStyle = '#243c42'
+    c.stroke()
+    c.lineWidth = 2
+    c.strokeStyle = '#ffe09a'
+    c.stroke()
+    c.restore()
   }
   private cloudLayer(depth: number, cell: number, flight: WorldFlight, reduced: boolean, near: boolean) {
     if (!this.banks.length) return
@@ -593,7 +629,15 @@ export class WorldFlightSky {
       c.stroke()
     }
   }
-  private drawShip(ship: Pose, key: string, length: number, reduced: boolean, cannons: number, damage: number) {
+  private drawShip(
+    ship: Pose,
+    key: string,
+    length: number,
+    reduced: boolean,
+    cannons: number,
+    damage: number,
+    bowRating = 0,
+  ) {
     const pos = this.project(ship),
       img = this.ships.get(key),
       shadow = this.shadows.get(key)
@@ -602,7 +646,7 @@ export class WorldFlightSky {
       heave = reduced ? 0 : ship.heave,
       heel = reduced ? 0 : ship.heel
     const step = clamp(Math.round(heel / BANK_STEP), -MAX_POSE, MAX_POSE),
-      baseKey = key + '-' + cannons + '-' + damage
+      baseKey = key + '-' + cannons + '-' + damage + '-' + bowRating
     let base = this.fits.get(baseKey)
     if (!base) {
       const hull = canvas(img.width, img.height),
@@ -615,6 +659,10 @@ export class WorldFlightSky {
         hc.fillRect(x - 3, y - 5, 6, 10)
         hc.fillStyle = '#b19668'
         hc.fillRect(x - 1, y - 5, 2, 10)
+      }
+      if (bowRating) {
+        hc.fillStyle = '#483c30'
+        hc.fillRect(hull.width * 0.85, hull.height * 0.48, hull.width * 0.09, hull.height * 0.075)
       }
       if (damage) paintHullDamage(hc, hull.width, hull.height, damage, key === 'raider-top')
       base = hull

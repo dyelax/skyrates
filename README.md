@@ -24,15 +24,15 @@ Harbormaster Vale and the shipyard offer a free Harbor Watch chalk-round exercis
 | --- | --- |
 | Turn | A / D or left / right arrows. In the Watch exercise and battle test, you can also click open sky to steer toward it. |
 | Change throttle | W / S or up / down arrows |
-| Fire the port or starboard rail | Tap its button or press Q / E. In the Watch exercise and battle test, 1 and 2 also fire port, and 3 and 4 fire starboard. |
-| Fire the rail facing the raider | Press Space. In the Watch exercise and battle test, you can also tap the raider. |
+| Fire in the Skyways | Tap Fire or press Space. Each short mark identifies one loaded gun bearing on an engaged ship. A single order can fire bow and rail mounts at different opponents. |
+| Fire in the Harbor Watch or battle test | Tap a rail or press Q / E. Space fires the facing rail. The 1 and 2 keys fire port, 3 and 4 fire starboard. |
 | Close in, or push off if the hulls touch | B |
 | Break away | R |
 | Pause | P |
 
-The schooner can pivot while hove to. At full ahead it banks through a wider arc and takes a moment to straighten after you release the helm. Each cannon fires at a right angle to its rail. Turn the hull to line up a shot or fire into open sky. Wind carries the hull sideways and curves rounds downwind after they leave the gun. The arrow on the wind gauge points downwind. The Harbor Watch runs its exercise in sheltered air.
+The schooner can pivot while hove to. At full ahead it banks through a wider arc and takes a moment to straighten after you release the helm. On the Skyways, turn until a loaded mount can bear on a hostile hull. The Harbor Watch and battle test use manually fired, fixed perpendicular guns for rail drills. Wind carries the hull sideways and curves rounds downwind after they leave the gun. The arrow on the wind gauge points downwind. The Harbor Watch runs its exercise in sheltered air.
 
-The first five Copperfall refits add a single cannon each. Later refits bring total armament to 10, 16, 24, 36, and finally 48. The two rails reload independently, one gun at a time on each rail. Firing a rail commits every loaded gun on that side. The first barrels fire immediately and the rest roll down the rail as you steer. On the battle test’s starting gunship, you can fire early at 1/3 or 2/3 ready, or hold for all three rounds. Firing early preserves progress on the next gun. Pick the Capital gunship in the battle test to try 24 guns per rail against an armored flagship.
+Copperfall also sells a separate bow chaser and two upgrades that improve its reach, damage and reload time. The first five rail refits add a single cannon each. Later refits bring total armament to 10, 16, 24, 36, and finally 48. The two rails reload independently, one gun at a time on each rail. Firing a rail commits every loaded gun on that side. The first barrels fire immediately and the rest roll down the rail as you steer. On the battle test’s starting gunship, you can fire early at 1/3 or 2/3 ready, or hold for all three rounds. Firing early preserves progress on the next gun. Pick the Capital gunship in the battle test to try 24 guns per rail against an armored flagship. [Campaign crossfire](battle-test.html?trial=gunnery) opens the live Skyways controls with a bow chaser and four rail guns between two raiders. It runs entirely in memory.
 
 An impact costs hull on both ships. A bow striking a rail squarely inflicts more damage on the rail. Close gently to keep a prize afloat. The boarding parties exchange blows at the touching rails while both crew bars fall. Steer clear or push off to disengage. Both crew bars retain their remaining strength. Crew size, veterans and leadership increase the strength you bring to the fight. An enemy with zero crew strength and a surviving hull strikes colors.
 

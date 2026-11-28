@@ -3,6 +3,7 @@ import { FITTED_CANNONS, GUN_POSITIONS, stationOffset } from './drill'
 export interface BattleOpponent {
   name: string
   cannons: number
+  bowRating?: number
   hull: number
   crew: number
 }
@@ -28,7 +29,9 @@ export interface Gun {
   cooldown: number
   reload: number
   salvoIn?: number
+  orderedTurn?: number
 }
+export interface BowGun { rating: number; cooldown: number; reload: number }
 export interface Vessel extends Point {
   heading: number
   angularSpeed: number
@@ -39,6 +42,7 @@ export interface Vessel extends Point {
   hull: number
   maxHull: number
   guns: Gun[]
+  bowGun?: BowGun
 }
 export interface Shot extends Point {
   vx: number
@@ -195,7 +199,7 @@ export function localPoint(ship: Point & { heading: number }, forward: number, l
   return { x: ship.x + forward * c - lateral * s, y: ship.y + forward * s + lateral * c }
 }
 
-type HullPose = Point & { heading: number }
+export type HullPose = Point & { heading: number }
 
 export function gunMuzzle(ship: HullPose, gun: Gun): Point {
   return localPoint(ship, stationOffset(gun.station), gun.side === 'port' ? -12 : 12)
@@ -218,15 +222,19 @@ export function raiderLookout(enemy: Vessel, player: Vessel): HullPose {
 export function gunBearsOn(ship: Vessel, gun: Gun, target: HullPose): boolean {
   const muzzle = gunMuzzle(ship, gun)
   const bearing = sideBearing(ship, gun.side)
+  return hullScreensPath(muzzle, bearing, SHOT_SPEED * SHOT_LIFETIME, target)
+}
+
+export function hullScreensPath(muzzle: Point, bearing: number, range: number, target: HullPose): boolean {
   const dx = Math.cos(bearing), dy = Math.sin(bearing)
-  const end = { x: muzzle.x + SHOT_SPEED * SHOT_LIFETIME * dx, y: muzzle.y + SHOT_SPEED * SHOT_LIFETIME * dy }
+  const end = { x: muzzle.x + range * dx, y: muzzle.y + range * dy }
   const a = localPoint(target, -29, 0), b = localPoint(target, 33, 0)
   const offsetA = (a.y - muzzle.y) * dx - (a.x - muzzle.x) * dy
   const offsetB = (b.y - muzzle.y) * dx - (b.x - muzzle.x) * dy
   if (offsetA * offsetB < 0) {
     const fraction = offsetA / (offsetA - offsetB)
     const along = (a.x + fraction * (b.x - a.x) - muzzle.x) * dx + (a.y + fraction * (b.y - a.y) - muzzle.y) * dy
-    if (along >= 0 && along <= SHOT_SPEED * SHOT_LIFETIME) return true
+    if (along >= 0 && along <= range) return true
   }
   return distanceToSegment(a, muzzle, end) <= 15 || distanceToSegment(b, muzzle, end) <= 15 ||
     distanceToSegment(muzzle, a, b) <= 15 || distanceToSegment(end, a, b) <= 15
@@ -234,9 +242,9 @@ export function gunBearsOn(ship: Vessel, gun: Gun, target: HullPose): boolean {
 
 // Reserve only the barrels loaded at the moment of the order. Each barrel's
 // own countdown is saved on the vessel. Its muzzle pose is sampled when it fires.
-export function fireBroadside(ship: Vessel, side: Side, tier: number): Shot[] {
+export function fireBroadside(ship: Vessel, side: Side, tier: number, turns?: ReadonlyMap<Gun, number>): Shot[] {
   const rail = ship.guns.filter(gun => gun.side === side)
-  let loaded = rail.filter(gun => gun.cooldown <= 0 && gun.salvoIn === undefined)
+  let loaded = rail.filter(gun => gun.cooldown <= 0 && gun.salvoIn === undefined && (!turns || turns.has(gun)))
   if (!loaded.length) return []
   if (loaded.length > 3) {
     loaded.sort((a, b) => stationOffset(b.station) - stationOffset(a.station))
@@ -259,8 +267,10 @@ export function fireBroadside(ship: Vessel, side: Side, tier: number): Shot[] {
     tail += gun.reload / rail.length
     gun.cooldown = tail
     const delay = salvoDelay(i, loaded.length)
-    if (delay > 0) gun.salvoIn = delay
-    else shots.push(launchRound(ship, gun, tier))
+    if (delay > 0) {
+      gun.salvoIn = delay
+      if (turns) gun.orderedTurn = turns.get(gun)
+    } else shots.push(launchRound(ship, gun, tier, turns?.get(gun)))
   }
   return shots
 }
@@ -285,15 +295,16 @@ export function advanceBroadside(ship: Vessel, dt: number, tier: number): Shot[]
     if (gun.salvoIn > dt + 1e-9) gun.salvoIn -= dt
     else {
       delete gun.salvoIn
-      shots.push(launchRound(ship, gun, tier))
+      shots.push(launchRound(ship, gun, tier, gun.orderedTurn))
+      delete gun.orderedTurn
     }
   }
   return shots
 }
 
-function launchRound(ship: Vessel, gun: Gun, tier: number): Shot {
+function launchRound(ship: Vessel, gun: Gun, tier: number, turn = 0): Shot {
   const muzzle = gunMuzzle(ship, gun)
-  const bearing = sideBearing(ship, gun.side)
+  const bearing = sideBearing(ship, gun.side) + turn
   const vx = Math.cos(bearing), vy = Math.sin(bearing)
   const massFactor = Math.min(1, 6 / ship.guns.length)
   ship.vx -= vx * 4 * massFactor
@@ -326,6 +337,6 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
 }
 
-export function hitsShip(point: Point, ship: Vessel): boolean {
+export function hitsShip(point: Point, ship: HullPose): boolean {
   return distanceToSegment(point, localPoint(ship, -29, 0), localPoint(ship, 33, 0)) <= 15
 }

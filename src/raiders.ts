@@ -5,6 +5,7 @@ export interface RaiderProfile {
   id: 'scout' | 'cutter' | 'corsair'
   name: string
   cannons: number
+  bowRating?: number
   hull: number
   crew: number
 }
@@ -12,7 +13,7 @@ export interface RaiderProfile {
 export const RAIDER_PROFILES: readonly RaiderProfile[] = [
   { id: 'scout', name: 'Scout', cannons: 1, hull: 62, crew: 5 },
   { id: 'cutter', name: 'Cutter', cannons: 2, hull: 82, crew: 8.3 },
-  { id: 'corsair', name: 'Corsair', cannons: 4, hull: 110, crew: 13 },
+  { id: 'corsair', name: 'Corsair', cannons: 4, bowRating: 1, hull: 110, crew: 13 },
 ]
 
 // Each percentage within a band is equally likely. Promotion moves the pirate up one ship class.
