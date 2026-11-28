@@ -1,3 +1,4 @@
+import type { BoardingState } from './campaign-boarding'
 import { GUN_POSITIONS } from './drill'
 import { validSalvage, type SalvageState } from './salvage'
 import type { Point, Shot, Vessel } from './battle-model'
@@ -18,6 +19,7 @@ export interface BattleSnapshot {
   playerCrew: number
   enemyCrew: number
   area: { top: number; bottom: number }
+  boarding?: BoardingState
   contact: ContactClock
   projectiles: (Shot & { enemy: boolean })[]
   aiDelay: number
@@ -48,6 +50,8 @@ export function validBattleSnapshot(v: unknown): v is BattleSnapshot {
   return record(v) && v.version === 1 && (v.worldActor === undefined || typeof v.worldActor === 'string' && v.worldActor.length > 0 && v.worldActor.length <= 100) && vessel(v.player) && vessel(v.enemy,typeof v.worldActor === 'string')
     && nonnegative(v.playerCrew) && nonnegative(v.enemyCrew)
     && record(v.area) && finite(v.area.top) && finite(v.area.bottom) && v.area.bottom > v.area.top
+    && (v.boarding === undefined || (record(v.boarding) && nonnegative(v.boarding.progress) && v.boarding.progress <= 1 &&
+      typeof v.boarding.locked === 'boolean' && (v.boarding.locked === (v.boarding.progress === 1))))
     && record(v.contact) && typeof v.contact.armed === 'boolean' && nonnegative(v.contact.clearSeconds)
     && Array.isArray(v.projectiles) && v.projectiles.length <= 256 && v.projectiles.every(s =>
       record(s) && point(s) && finite(s.vx) && finite(s.vy) && nonnegative(s.damage) && nonnegative(s.lifetime) && typeof s.enemy === 'boolean')

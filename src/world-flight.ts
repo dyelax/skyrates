@@ -428,6 +428,7 @@ export function stepWorldFlight(
   input: { helm: number; throttle: Throttle },
   seconds: number,
   afterStep?: (dt: number) => void | false,
+  lockedTo?: () => string | undefined,
 ) {
   if (!Number.isFinite(seconds) || seconds <= 0) return
   f.remainder += Math.min(0.25, seconds)
@@ -436,13 +437,16 @@ export function stepWorldFlight(
     f.elapsed += WORLD_STEP
     const x = f.player.x,
       y = f.player.y
-    fly(f.player, bound(input.helm, -1, 1), input.throttle, f, f.load, true)
-    clearLand(f.player)
+    const locked = lockedTo?.()
+    if (!locked) {
+      fly(f.player, bound(input.helm, -1, 1), input.throttle, f, f.load, true)
+      clearLand(f.player)
+    }
     f.distance += Math.hypot(f.player.x - x, f.player.y - y)
     f.departed ||= dist(f.player, WORLD_PORTS[f.origin]) > 150
     f.cooldown = Math.max(0, f.cooldown - WORLD_STEP)
     if (Math.round(f.elapsed / WORLD_STEP) % 60 === 1) refreshLocalTraffic(f)
-    for (const actor of f.traffic) advanceTraffic(f, actor)
+    for (const actor of f.traffic) if (actor.id !== locked) advanceTraffic(f, actor)
     if (afterStep?.(WORLD_STEP) === false) {
       f.remainder = 0
       break

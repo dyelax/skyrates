@@ -1,4 +1,4 @@
-import { MERCHANT_SHIPS, type MerchantClass } from './merchant-ships'
+import { MERCHANT_SHIPS, merchantShip, type MerchantClass } from './merchant-ships'
 import { ABILITIES, GOOD_IDS, PORT_IDS, type AbilityId, type GoodId, type PortId } from './data'
 import { legacyPirateSeed, RAIDER_PROFILES, type RaiderProfile } from './raiders'
 import type { GameState } from './model'
@@ -9,10 +9,11 @@ export const CAPTAIN_XP_PER_LEVEL = 100
 export const CAPTAIN_PERKS = {
   ...ABILITIES,
   readRoom: { name: 'Read the Room', description: 'Hear which raider is on the lane before you set sail, what its skipper values and how likely they are to sign articles.' },
-  articles: { name: 'Articles of Surrender', description: 'Offer a surrendered skipper command of their own ship under your colors, once per skipper.' },
+  articles: { name: 'Articles of Surrender', description: 'Offer the defeated crew and their skipper a place under your colors. One offer per ship.' },
+  charter: { name: 'Shared Charter', description: 'Offer a share in the voyage. The crew and skipper are 15 percentage points more likely to join, up to 95%.' },
 } as const
 export type CaptainPerk = keyof typeof CAPTAIN_PERKS
-export const NEGOTIATION = ['broker', 'readRoom', 'articles'] as const
+export const NEGOTIATION = ['broker', 'readRoom', 'articles', 'charter'] as const
 export const LAST_CAPTAIN_LEVEL = 1 + Object.keys(CAPTAIN_PERKS).length
 
 export const CREW_PROFILES = {
@@ -31,7 +32,7 @@ export interface ServingHand {
 
 export type Commander = 'hired' | 'mate' | 'skipper'
 export interface PrizeManifest { good: GoodId; quantity: number }
-export interface PrizeTerms { hull: number; offer: 'unasked' | 'refused' | 'accepted' }
+export interface PrizeTerms { hull: number; offer: 'unasked' | 'refused' | 'accepted'; boardedGold?: number }
 export interface RegisteredPrize {
   id: number
   port: PortId
@@ -52,7 +53,7 @@ export type PrizeCommand =
   | { type: 'prepareCommand'; course: Preparation; sailor?: SailorId }
   | { type: 'offerCommand'; id: number }
   | { type: 'commissionPrize'; id: number; commander: Commander }
-  | { type: 'releasePrize'; id: number; crates: number }
+  | { type: 'releasePrize' | 'scuttlePrize'; id: number; crates: number }
   | { type: 'unloadPrize'; id: number; remaining: number }
 
 export function newRegister(): CommandRegister {
@@ -73,6 +74,7 @@ export function canLearnPerk(state: GameState, perk: CaptainPerk) {
   if (!Object.hasOwn(CAPTAIN_PERKS, perk) || captainPoints(state) <= 0 || hasCaptainPerk(state, perk)) return false
   if (perk === 'readRoom') return hasCaptainPerk(state, 'broker')
   if (perk === 'articles') return hasCaptainPerk(state, 'readRoom')
+  if (perk === 'charter') return hasCaptainPerk(state, 'articles')
   return true
 }
 
@@ -150,8 +152,8 @@ export function commandReadiness(state: GameState): string {
   const readiness = options.length ? 'Available to take command: ' + options.join(' or ') + '.' :
     'You have no qualified officer free. Copperfall hires spare captains and appoints experienced deckhands as first mate.'
   const rank = NEGOTIATION.filter(perk => hasCaptainPerk(state, perk)).length
-  return readiness + (rank === 3 ? ' Articles of Surrender allows one offer to the opposing skipper.' :
-    ` Charisma · Negotiation ${rank}/3. Learn the three perks in your captain’s log to recruit a skipper.`)
+  return readiness + (rank >= 3 ? ` One offer to their captain and crew. ${rank === 4 ? 'Shared Charter improves your odds.' : 'Shared Charter can improve your odds.'}` :
+    ` Charisma · Negotiation ${rank}/3 to unlock Articles of Surrender.`)
 }
 
 export function prizeManifest(state: Pick<GameState,'pirateSeed'>, opponent: RaiderProfile['id'], id: number): PrizeManifest {
@@ -171,8 +173,10 @@ export function skipperTerms(state: GameState, id: number) {
   const evidence = rescuer
     ? alignment > 0 ? 'Word of your tow reached this crew.' : alignment < 0 ? 'They heard you passed Neri’s distress call.' : 'They have heard no account of your answer to a distress call.'
     : alignment > 0 ? 'They know you delivered Fen’s window glass.' : alignment < 0 ? 'They heard how Fen’s signed order went unfilled.' : 'They have heard no report of you keeping or breaking Fen’s agreement.'
+  const attackedTrader = state.voyage?.aggressor === 'player' && !!merchantShip(state.voyage.hailed)
+  const likelihood = 0.50 + 0.35 * alignment - (attackedTrader ? 0.15 : 0) + (hasCaptainPerk(state,'charter') ? 0.15 : 0)
   return { motive:rescuer ? 'This skipper stands by crews in distress.' : 'This skipper values a captain who keeps commercial promises.',
-    evidence, chance:0.5 + 0.35 * alignment }
+    evidence: evidence + (attackedTrader ? ' You attacked their ship, which counts against you.' : ''), chance:Math.max(.05,Math.min(.95,likelihood)) }
 }
 
 export function acceptsCommand(state: GameState, id: number): boolean {
@@ -189,7 +193,7 @@ const integer = (v:unknown):v is number => typeof v === 'number' && Number.isSaf
 export const prizeProfile = (kind:string) => RAIDER_PROFILES.find(foe=>foe.id===kind) ?? Object.values(MERCHANT_SHIPS).find(merchant=>merchant.id===kind)
 export function validPrizeTerms(v:unknown, profile:{hull:number} | undefined): v is PrizeTerms {
   return !!profile && object(v) && typeof v.hull === 'number' && Number.isFinite(v.hull) && v.hull > 0 &&
-    v.hull <= profile.hull && ['unasked','accepted','refused'].includes(String(v.offer))
+    v.hull <= profile.hull && (v.boardedGold === undefined || integer(v.boardedGold)) && ['unasked','accepted','refused'].includes(String(v.offer))
 }
 
 export function validRegister(v:unknown, voyages:number, primary:AbilityId | null, level:number): v is CommandRegister {
@@ -212,7 +216,7 @@ export function validRegister(v:unknown, voyages:number, primary:AbilityId | nul
   if (v.perks.length && !primary) return false
   for (const perk of v.perks) {
     if (!Object.hasOwn(CAPTAIN_PERKS, perk) || learned.has(perk) ||
-      (perk === 'readRoom' && !learned.has('broker')) || (perk === 'articles' && !learned.has('readRoom'))) return false
+      (perk === 'readRoom' && !learned.has('broker')) || (perk === 'articles' && !learned.has('readRoom')) || (perk === 'charter' && !learned.has('articles'))) return false
     learned.add(perk)
   }
   if (learned.size > level - 1) return false

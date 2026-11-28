@@ -35,6 +35,7 @@ import { battery, syncBattery } from './battle-battery'
 import { armamentLabel, armedSide } from './battle-model'
 import { hullContact } from './contact-combat'
 import type { BattleSnapshot } from './battle-state'
+import { boardingHelm } from './campaign-boarding'
 import { stepCampaignSky, fireWorldRail, pushWorldContact } from './world-combat'
 import { raiderToll, tollSettlementLabel } from './raiders'
 import { beginAmbience, flightAmbience, soundEnabled, toggleSound } from './audio'
@@ -438,11 +439,14 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       }
       for (const side of ['port', 'starboard'] as const) {
         const btn = box.querySelector<HTMLButtonElement>('[data-action=' + side + ']')
-        if (btn) syncBattery(btn, side, battle.player.guns, paused, false)
+        if (btn) syncBattery(btn, side, battle.player.guns, paused || !!battle.boarding?.locked, false)
       }
-      get<HTMLButtonElement>('[data-op=grapple]').textContent =
-        hullContact(battle.player, battle.enemy).gap < 5 ? 'Push off' : chase ? 'Cancel close' : 'Close in'
-      get<HTMLButtonElement>('[data-op=evade]').textContent = breakaway ? 'Cancel escape' : 'Break away'
+      const lock = !!battle.boarding?.locked
+      button('grapple').disabled = lock
+      button('evade').disabled = lock
+      button('grapple').textContent = lock ? 'Rails locked' : chase ? 'Cancel approach' : 'Come alongside'
+      button('evade').textContent = breakaway ? 'Cancel escape' : 'Break away'
+
     }
     const name = escapeText(flight.traffic.find((a) => a.id === leg?.hailed)?.name ?? 'Passing ship')
     const action = (op: string, label: string, disable = false) =>
@@ -495,6 +499,14 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
         action('skip-salvage', 'Leave cargo') +
         '</div>'
     }
+    if (battle && !battle.terminal && (chase || battle.boarding?.locked || distance(battle.player,battle.enemy) < 150)) {
+      const progress = Math.round((battle.boarding?.progress ?? 0) * 100)
+      message = battle.boarding?.locked
+        ? '<strong>Boarding · rails locked</strong><div>Both crews are fighting.</div>'
+        : '<strong>' + (progress ? 'Securing the rails' : 'Boarding approach') + '</strong>' +
+          '<progress class="flight-boarding-progress" aria-label="Boarding lock" max="100" value="' + progress + '"></progress>' +
+          '<small>Hold either rail alongside their hull.</small>'
+    }
     if (message !== lastNotice) {
       lastNotice = message
       status.innerHTML = message
@@ -526,8 +538,11 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
     button('course').setAttribute('aria-pressed', String(hold))
     button('course').disabled = !waypoint
     button('course').title = hold ? 'Release held course (C)' : 'Hold the selected course (C)'
-    button('slower').disabled = throttle === 0
-    button('faster').disabled = throttle === 3
+    const locked = !!battle?.boarding?.locked && !battle.terminal
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-turn]')) btn.disabled = locked
+    if (locked) button('course').disabled = true
+    button('slower').disabled = locked || throttle === 0
+    button('faster').disabled = locked || throttle === 3
     button('cast').hidden = underway
     button('dock').hidden = !near || !isUnlocked(state, near)
     button('hail').hidden = !contact
@@ -638,6 +653,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       checkpoint()
       return
     }
+    if (battle?.boarding?.locked && !battle.terminal && ['port','starboard','fire','grapple','evade','course','faster','slower'].includes(op)) return
     if (battle && !battle.terminal) {
       if (op === 'port' || op === 'starboard' || op === 'fire') {
         const side = op === 'fire' ? armedSide(battle.player, battle.enemy) : op
@@ -646,8 +662,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
         return
       }
       if (op === 'grapple') {
-        if (!pushWorldContact(flight, battle)) chase = !chase
-        else chase = false
+        chase = !chase
         breakaway = false
         hold = false
         if (chase) throttle = 3
@@ -657,7 +672,10 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
         breakaway = !breakaway
         chase = false
         hold = false
-        if (breakaway) throttle = 3
+        if (breakaway) {
+          pushWorldContact(flight, battle)
+          throttle = 3
+        }
         return
       }
     }
@@ -763,7 +781,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       else if (['q', 'e', ' ', 'b', 'r'].includes(k)) {
         if (battle)
           act(({ q: 'port', e: 'starboard', ' ': 'fire', b: 'grapple', r: 'evade' } as Record<string, string>)[k])
-      } else if (!paused) {
+      } else if (!paused && !battle?.boarding?.locked) {
         if (['a', 'arrowleft', 'd', 'arrowright'].includes(k)) {
           held.add(k)
           hold = false
@@ -831,8 +849,18 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
         else if (range < 105) ordered = 0
         else if (range < 240) ordered = Math.min(ordered, 1) as Throttle
       }
+      if (chase && battle && !battle.terminal) {
+        const alongside = boardingHelm(p,battle.enemy)
+        helm = alongside.helm
+        ordered = alongside.throttle
+      }
+      const wasLocked = battle?.boarding?.locked
       const mooring = tied ? { ...p } : undefined
       stepCampaignSky(flight, { helm: clamp(helm, -1, 1), throttle: ordered }, dt, battle, state.ship.guns, load)
+      if (battle?.boarding?.locked && !wasLocked) {
+        throttle = 0; steering = 0; hold = false; chase = false; breakaway = false; held.clear()
+        checkpoint()
+      }
       sky.combatFx.observe(flight, battle)
       if (mooring) Object.assign(p, mooring)
       saveTime += dt

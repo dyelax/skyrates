@@ -857,6 +857,7 @@ function applyVoyageCommand(state: GameState, action: Command): boolean {
     case 'offerCommand':
     case 'commissionPrize':
     case 'releasePrize':
+    case 'scuttlePrize':
       return settlePrize(state, action)
     case 'resolveBattle':
       return finishBattle(state, action)
@@ -927,7 +928,8 @@ function finishBattle(state: GameState, action: Extract<Command,{type:'resolveBa
   if (outcome === 'surrendered') {
     if (ourHull <= 0 || theirHull <= 0 || theirHull > profile.hull) return false
     leg.phase = 'prize'
-    leg.prize = { hull: theirHull, offer: 'unasked' }
+    leg.prize = { hull: theirHull, offer: 'unasked',
+      ...(leg.battle?.boarding?.locked ? { boardedGold: 0 } : {}) }
     delete leg.battle
     state.notoriety++
     if (leg.aggressor !== 'player') experience(state,12)
@@ -1013,14 +1015,18 @@ function settlePrize(state: GameState, action: Extract<PrizeCommand,{id:number}>
     }
     state.command.prizes.push({ id:encounterId(leg), class:profile.id, hull:prize.hull, commander:action.commander, ...(captain ? {captain} : {}), port:leg.to, cargo })
     record(state, `${captain ? CREW_PROFILES[captain.id].name : COMMANDER_NAMES[action.commander]} took command of the captured ${profile.name}. Its hull and manifest are registered at the ${PORTS[leg.to].name} shipyard.`)
-  } else if (action.type === 'releasePrize') {
+  } else if (action.type === 'releasePrize' || action.type === 'scuttlePrize') {
+    const scuttle = action.type === 'scuttlePrize'
+    if (scuttle !== (prize.boardedGold !== undefined)) return false
     if (!Number.isSafeInteger(action.crates) || action.crates < 0 || action.crates > cargo.quantity || action.crates > state.ship.hold - cargoUsed(state)) return false
     if (action.crates) addCargo(state.cargo[cargo.good],action.crates,0)
-    record(state, action.crates ? `Took ${action.crates} crates of ${GOODS[cargo.good].name.toLowerCase()} under the surrender terms and released the ship with the rest of its manifest.` :
+    if (scuttle)
+      record(state, `The surrendered crew took to their boats. Stowed ${action.crates} crates of ${GOODS[cargo.good].name.toLowerCase()} and scuttled the ${profile.name}.`)
+    else record(state, action.crates ? `Took ${action.crates} crates of ${GOODS[cargo.good].name.toLowerCase()} under the surrender terms and released the ship with the rest of its manifest.` :
       'Granted safe passage and released the surrendered ship with its whole manifest.')
   } else return false
   if (leg.flight && leg.hailed) {
-    if (action.type === 'commissionPrize') retireWorldContact(leg.flight,leg.hailed)
+    if (action.type === 'commissionPrize' || action.type === 'scuttlePrize') retireWorldContact(leg.flight,leg.hailed)
     else settleWorldContact(leg.flight,leg.hailed)
   }
   resumeFlight(leg)

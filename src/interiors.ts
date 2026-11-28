@@ -384,7 +384,7 @@ function logbook(state: GameState, ui: Controls) {
       ui.act({type:'chooseAbility',ability:perk}),{disabled:!canLearnPerk(state,perk)})
     return `<li><div><h3>${info.name}</h3><p>${rank >= 0 ? 'Charisma · Negotiation ' + (rank+1) + '. ' : ''}${info.description}${prerequisite}</p></div>${button}</li>`
   }).join('')
-  const abilities = `<p>${points} unspent perk point${points === 1 ? '' : 's'}. ${next} Negotiation ${rank}/3.</p><ul class="sk-offers">${talents}</ul>`
+  const abilities = `<p>${points} unspent perk point${points === 1 ? '' : 's'}. ${next} Negotiation ${rank}/${NEGOTIATION.length}.</p><ul class="sk-offers">${talents}</ul>`
   return (
     heading(
       'Captain’s records',
@@ -677,11 +677,14 @@ function voyage(state: GameState, ui: Controls) {
     const max = Math.min(manifest.quantity,state.ship.hold-cargoUsed(state))
     const skipper = skipperTerms(state,encounterId(leg))
     const decision = leg.prize.offer
+    const scuttle = leg.prize.boardedGold !== undefined
+    const leavePrize = (crates:number) => ui.act({ type:scuttle ? 'scuttlePrize' : 'releasePrize', id:encounterId(leg),crates })
     const command = (who:Commander,label:string) => ui.button(label,() => ui.act({type:'commissionPrize',id:encounterId(leg),commander:who}))
     title = leg.aggressor === 'player' ? profile.name + ' surrenders' : 'The raider surrenders'
     line = 'The gunports close. Across the rail, the skipper lowers the colors.'
     copy = `The ${profile.name.toLowerCase()} is afloat with ${leg.prize.hull.toFixed(1)} / ${profile.hull} hull and ${manifest.quantity} crates of ${GOODS[manifest.good].name.toLowerCase()}.
       A commander can take this ship and its cargo to a berth at ${PORTS[leg.to].name}.`
+    if (scuttle) copy += ` You recovered ${leg.prize.boardedGold} crowns for deposit at your next port. Take what fits before scuttling an uncommanded ship.`
     terms = `<p>${commandReadiness(state)}</p><p>${skipper.motive} ${skipper.evidence}</p>`
     if (decision === 'refused') terms += '<p><b>The skipper declined your offer.</b></p>'
     if (decision === 'accepted') terms += '<p><b>The skipper agreed to serve under your colors.</b></p>'
@@ -689,17 +692,17 @@ function voyage(state: GameState, ui: Controls) {
     buttons = (state.command.hired ? command('hired','Assign spare captain') : '') +
       (mate ? command('mate','Promote First Mate ' + CREW_PROFILES[mate.id].name) : '') +
       (decision === 'accepted' ? command('skipper','Commission ship with its skipper') : '') +
-      (hasCaptainPerk(state,'articles') && decision === 'unasked' ? ui.button(`Offer the skipper command · ${Math.round(skipper.chance*100)}% · one attempt`,
+      (hasCaptainPerk(state,'articles') && decision === 'unasked' ? ui.button(`Offer crew and skipper command · ${Math.round(skipper.chance*100)}% · one attempt`,
         () => ui.act({type:'offerCommand',id:encounterId(leg)})) : '')
     if (max > 0) {
       const options = Array.from({length:max},(_,i) => `<option value="${i+1}" ${i+1 === max ? 'selected' : ''}>${i+1}</option>`).join('')
       buttons += `<label>Crates to take <select data-prize-load>${options}</select></label>` +
-        ui.button('Take selected cargo and release ship', () => {
+        ui.button(scuttle ? 'Take selected cargo and scuttle' : 'Take selected cargo and release ship', () => {
           const selector = ui.page.querySelector<HTMLSelectElement>('[data-prize-load]')
-          if (selector) ui.act({type:'releasePrize',id:encounterId(leg),crates:Number(selector.value)})
+          if (selector) leavePrize(Number(selector.value))
         },{secondary:true})
     } else terms += '<p>Your hold is full.</p>'
-    buttons += ui.button('Release ship with all cargo',() => ui.act({type:'releasePrize',id:encounterId(leg),crates:0}),{secondary:true})
+    buttons += ui.button(scuttle ? 'Scuttle without taking cargo' : 'Release ship with all cargo',() => leavePrize(0),{secondary:true})
   } else if (leg.phase === 'battle') {
     title = 'Under fire'
     line = 'The gun crews stand ready.'
