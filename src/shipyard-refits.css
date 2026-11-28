@@ -1,0 +1,16 @@
+.sk-interior .yard-tabs { display:flex; gap:4px; border-bottom:1px solid #756d58; margin:12px 0; }
+.sk-interior .yard-tabs button { font:inherit; font-weight:700; padding:8px 16px; min-height:40px; color:inherit; background:transparent; border:0; border-bottom:3px solid transparent; cursor:pointer; }
+.sk-interior .yard-tabs button[aria-pressed=true] { color:#f4cc83; border-bottom-color:currentColor; }
+.sk-interior .yard-vessel { background:#1d3338; border:1px solid #51625e; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px; }
+.sk-interior .yard-vessel img { width:48%; max-width:210px; height:auto; object-fit:contain; }
+.sk-interior .yard-vessel h2, .sk-interior .yard-fitting h3 { margin:0; }
+.sk-interior .yard-vessel p, .sk-interior .yard-fitting p { margin:3px 0 0; font-size:13px; line-height:1.25; }
+.sk-interior .yard-fittings { margin:4px 0; padding:0; list-style:none; }
+.sk-interior .yard-fitting { display:grid; grid-template-columns:24px minmax(0,1fr) minmax(58px,auto); align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid #54605a; }
+.sk-interior .yard-fitting i { color:#d6b579; }
+.sk-interior .yard-fitting i svg { width:21px; height:21px; }
+.sk-interior .yard-fitting strong { color:#b7d8cb; font-size:14px; }
+.sk-interior .yard-fitting p { opacity:.82; }
+.sk-interior .yard-fitting > span { justify-self:end; text-align:right; max-width:85px; }
+.sk-interior .yard-fitting small { display:block; font-size:12px; line-height:1.25; }
+.sk-interior .yard-refits .sk-actions { margin-top:12px; }

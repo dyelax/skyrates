@@ -70,7 +70,7 @@ export function exchangeBlows(crew: CrewPair, seconds: number): void {
   crew.enemy = k >= end && b <= a ? 0 : Math.max(0, b * c - a * s - 1)
 }
 
-export function contactStep(a: Vessel, b: Vessel, crew: CrewPair, clock: ContactClock, dt: number) {
+export function contactStep(a: Vessel, b: Vessel, crew: CrewPair, clock: ContactClock, dt: number, exchangeOnTouch = true) {
   const gap = hullContact(a, b)
   let damage = 0
   const touching = gap.gap <= CONTACT_EPSILON
@@ -92,7 +92,7 @@ export function contactStep(a: Vessel, b: Vessel, crew: CrewPair, clock: Contact
     b.x += gap.nx * separate; b.y += gap.ny * separate
     a.vx -= gap.nx * inward / 2; a.vy -= gap.ny * inward / 2
     b.vx += gap.nx * inward / 2; b.vy += gap.ny * inward / 2
-    if (a.hull > 0 && b.hull > 0) exchangeBlows(crew, dt)
+    if (exchangeOnTouch && a.hull > 0 && b.hull > 0) exchangeBlows(crew, dt)
   }
   return { touching, damage, contact: gap }
 }

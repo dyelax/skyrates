@@ -1,4 +1,8 @@
-import { WORLD_PORTS } from './world-flight'
+import { prizeDutyControls, shipyardCrew } from './shipyard-crew'
+import { refitCard } from './shipyard-refits'
+import { prizeRoom, PRIZE_VALUE_PER_SPACE } from './harbor-stores'
+import { factionName, shipIdentity, homeRiskBand } from './world-factions'
+import { WORLD_PORTS, patrolStation } from './world-flight'
 import { artwork } from './artwork'
 import { armamentLabel } from './battle-model'
 import { seasonalPosting } from './seasonal-trade'
@@ -17,20 +21,19 @@ import { buyerQuantity, buyerTerms, chartObjectives } from './objectives'
 import {
   CAPTAIN_PERKS, CAPTAIN_XP_PER_LEVEL, LAST_CAPTAIN_LEVEL, NEGOTIATION,
   canLearnPerk, captainPoints, handRecord, hasCaptainPerk, qualifiedMate,
-  encounterId, laneTraffic, prizeProfile, worldOpponent, worldCombatLoad, rollPirate, type CaptainPerk, CREW_PROFILES, type SailorId,
+  encounterId, laneTraffic, prizeProfile, worldOpponent, worldCombatLoad, rollPirate, type CaptainPerk, CREW_PROFILES,
   GOODS,
   GOOD_IDS,
   INVOICE_COST,
   PORTS,
   PORT_IDS,
   boardingStrength,
+  fullCrewStrength,
   commandReadiness,
-  officerOffer,
   prizeManifest,
   skipperTerms,
   COMMANDER_NAMES,
   RAIDER_PROFILES,
-  type Preparation,
   type Commander,
   forecastText,
   raiderForecast,
@@ -75,6 +78,7 @@ interface InteriorSettings {
   focusPort: PortId | null
   firstLight?: boolean
   lastView?: InteriorView
+  yardTab?: 'refits' | 'crew'
   side: MarketSide
   buyerBookOpen?: boolean
   chartOrdersOpen?: boolean
@@ -98,7 +102,7 @@ function chartProjection(state: GameState) {
   return (p:{x:number;y:number}):[number,number]=>[50+(p.x-(left+right)/2)*k/8.8,50+(p.y-(top+bottom)/2)*k/6.24]
 }
 
-interface Controls {
+export interface Controls {
   register(callback: Callback): string
   button(label: string, callback: Callback, options?: { disabled?: boolean; secondary?: boolean }): string
   go: Navigate
@@ -178,10 +182,39 @@ function buyerBook(state: GameState, ui: Controls) {
     <summary><b>Buyer orders</b> · ${status}<small>${safe(first.buyer)} · ${buyerTerms(first)}</small></summary>${tickets.join('')}</details>`
 }
 
+function warehouse(state: GameState, ui: Controls) {
+  const local = state.stores?.[state.port]
+  const free = state.ship.hold - cargoUsed(state)
+  const rows = GOOD_IDS.flatMap(good => {
+    const aboard = state.cargo[good].quantity - stampedQuantity(state, good)
+    const ashore = local?.[good]?.quantity ?? 0
+    if (!aboard && !ashore) return []
+    const move = (type: 'storeCargo' | 'loadStores', quantity: number) =>
+      ui.act({ type, port: state.port, good, quantity })
+    const load = Math.min(ashore, free)
+    return [`<li><div><h3>${GOODS[good].name}</h3><p>${aboard} available aboard · ${ashore} ashore</p></div>
+      <div class="sk-actions">${aboard ? ui.button('Store ' + aboard, () => move('storeCargo', aboard)) : ''}
+      ${ashore ? ui.button(load ? 'Load ' + load : 'Hold full', () => move('loadStores', load), { disabled: !load }) : ''}</div></li>`]
+  })
+  if (local?.prizes) {
+    const ashore = local.prizes.cost
+    const load = Math.min(ashore,prizeRoom(state))
+    rows.push(`<li><div><h3>Prize chests</h3><p>${local.prizes.quantity} spaces ashore · sale value ${coins(ashore)}</p></div>
+      ${ui.button(load ? 'Load prize cargo · '+coins(load) : 'Hold full', () => ui.act({type:'loadPrize',port:state.port,quote:ashore}),{disabled:!load})}</li>`)
+  }
+  return `<details class="sk-fold sk-ledger-fold"><summary>Port warehouse</summary>
+    <p>Goods stored here stay at ${PORTS[state.port].name}. Stamped deliveries stay aboard.</p>
+    ${rows.length ? '<ul class="sk-offers">' + rows.join('') + '</ul>' : '<p>No loose cargo aboard or in this warehouse.</p>'}</details>`
+}
+
 function market(state: GameState, ui: Controls) {
   const { side } = ui.settings
   const used = cargoUsed(state)
   const city = CITY_ECONOMY[state.port]
+  const prize = state.prizeCargo
+  const prizeSale = prize ? `<article class="sk-card sk-prize-sale"><div><h2>Prize cargo</h2><p>${prize.quantity} hold spaces · ${state.ship.hold-used} spaces free. The exchange pays ${coins(prize.cost)} for these chests.</p></div>
+    <div class="sk-actions">${ui.button('Sell prize cargo · '+coins(prize.cost),()=>ui.act({type:'sellPrize',port:state.port,quote:prize.cost}))}
+    ${ui.button('Store in this warehouse',()=>ui.act({type:'storePrize',port:state.port,quote:prize.cost}),{secondary:true})}</div></article>` : ''
   const goods = GOOD_IDS.filter(good => side === 'buy' ? !!city.stock[good] : state.cargo[good].quantity > 0)
   const rows = goods.map((good) => {
     const item = GOODS[good]
@@ -220,11 +253,12 @@ function market(state: GameState, ui: Controls) {
       city.market,
       metric('Purse', coins(state.coins)) + metric('Hold', `${used} / ${state.ship.hold}`),
     ) +
+    prizeSale +
     `<div class="sk-layout"><article class="sk-card"><div class="sk-card-head"><h2>Exchange floor</h2><div class="sk-switch" aria-label="Trade direction">
     <button type="button" data-action="${changeSide('buy')}" aria-pressed="${side === 'buy'}">Buy</button>
     <button type="button" data-action="${changeSide('sell')}" aria-pressed="${side === 'sell'}">Sell</button></div></div>
-    ${buyerBook(state, ui)}<details class="sk-fold"><summary>Seasonal market · ${seasonAt(state.day)}</summary>${marketOutlook(state.port,state.day)}</details><ul class="sk-goods">${rows || '<li>Your hold is empty.</li>'}</ul><p>Next exchange posting on day ${nextPosting(state.day)}.</p></article>
-    <aside class="sk-stack"><article class="sk-card"><h2>${city.institution}</h2><p>${city.order.need}</p>${ui.button('Visit ' + city.institution, () => ui.go('civic'), { secondary: true })}</article><details class="sk-fold sk-ledger-fold"><summary>Cargo manifest · ${used} / ${state.ship.hold}</summary>
+    ${buyerBook(state, ui)}<details class="sk-fold"><summary>Seasonal market · ${seasonAt(state.day)}</summary>${marketOutlook(state.port,state.day)}</details><ul class="sk-goods">${rows || (prize ? '<li>No trade crates aboard.</li>' : '<li>Your hold is empty.</li>')}</ul><p>Next exchange posting on day ${nextPosting(state.day)}.</p></article>
+    <aside class="sk-stack">${warehouse(state, ui)}<article class="sk-card"><h2>${city.institution}</h2><p>${city.order.need}</p>${ui.button('Visit ' + city.institution, () => ui.go('civic'), { secondary: true })}</article><details class="sk-fold sk-ledger-fold"><summary>Cargo manifest · ${used} / ${state.ship.hold}</summary>
     ${
       lots.length
         ? `<ul class="sk-cargo">${lots
@@ -233,8 +267,9 @@ function market(state: GameState, ui: Controls) {
               return `<li><span>${GOODS[good].name}<small>Paid ${coins(lot.cost)} · avg. ${(lot.cost / lot.quantity).toFixed(1)} cr</small></span><strong>× ${lot.quantity}</strong></li>`
             })
             .join('')}</ul>`
-        : '<p class="sk-empty">Your hold is empty.</p>'
+        : prize ? '' : '<p class="sk-empty">Your hold is empty.</p>'
     }
+    ${prize ? `<p>Prize chests · ${prize.quantity} spaces · ${coins(prize.cost)} sale value</p>` : ''}
     ${state.freight ? `<p>Consigned freight aboard for ${PORTS[state.freight.to].name}.</p>` : ''}
     </details><details class="sk-fold sk-ledger-fold"><summary>Market intelligence</summary><p>${city.tradeLead}</p>
     <div class="sk-actions">${ui.button('Compare port quotes', () => ui.go('chart'), { secondary: true })}</div></details></aside></div>`
@@ -274,25 +309,6 @@ function civic(state: GameState, ui: Controls) {
     <div class="sk-actions">${ui.button(city.market, () => ui.go('market'), { secondary: true })}${ui.button(city.yard, () => ui.go('shipyard'), { secondary: true })}</div>`
 }
 
-function commandDesk(state: GameState, ui: Controls) {
-  if (state.port !== 'copperfall') return ''
-  const button = (course: Preparation, sailor?: SailorId) => {
-    const offer = officerOffer(state,course,sailor)
-    const label = offer.title + (offer.cost ? ' · ' + coins(offer.cost) : '')
-    return ui.button(label, () => ui.act({type:'prepareCommand',course,sailor}),
-      {disabled:!offer.eligible || state.coins < offer.cost})
-  }
-  const crew = state.command.aboard.map(hand => {
-    const job = hand.role === 'deckhand' ? 'appoint' : 'standDown'
-    const course = officerOffer(state,'coach',hand.id)
-    return `<li><div><h3>${CREW_PROFILES[hand.id].name}</h3><p>${handRecord(hand)}</p>${hand.coached ? '<p>Coaching booked for the next job.</p>' : ''}
-      <div class="sk-actions">${button(job,hand.id)} ${course.eligible ? button('coach',hand.id) : ''}</div></div></li>`
-  }).join('')
-  return `<article class="sk-card"><h2>Command desk</h2><p>${officerOffer(state,'hire').detail}</p>${button('hire')}
-    <h3>Wayfarer watch bill</h3><p>Two deck berths · one first-mate berth. Each assigned hand earns 1 service XP per completed freight run, buyer order, civic order, rescue or beacon commission. Paid coaching doubles one sailor’s next award.</p>
-    <ul class="sk-offers">${crew}</ul></article>`
-}
-
 function mooredPrizes(state: GameState, ui: Controls) {
   const local = state.command.prizes.filter(ship => ship.port === state.port)
   if (!local.length) return ''
@@ -300,7 +316,7 @@ function mooredPrizes(state: GameState, ui: Controls) {
     const profile = prizeProfile(ship.class)!
     const load = Math.min(ship.cargo.quantity,state.ship.hold-cargoUsed(state))
     const cargo = ship.cargo.quantity ? `${ship.cargo.quantity} × ${GOODS[ship.cargo.good].name}` : 'Empty hold'
-    return `<li><div><h3>${profile.name} · register ${ship.id}</h3><p>${ship.captain ? handRecord(ship.captain) : COMMANDER_NAMES[ship.commander]} · ${ship.hull.toFixed(1)} / ${profile.hull} hull · ${cargo}</p></div>
+    return `<li><div><h3>${profile.name} · register ${ship.id}</h3><p>${ship.captain ? handRecord(ship.captain) : COMMANDER_NAMES[ship.commander]} · ${ship.hull.toFixed(1)} / ${profile.hull} hull · ${cargo}</p>${prizeDutyControls(state,ship,ui)}</div>
       ${ship.cargo.quantity ? ui.button(load ? 'Transfer ' + load + ' to Wayfarer' : 'Wayfarer hold full',() =>
         ui.act({type:'unloadPrize',id:ship.id,remaining:ship.cargo.quantity}),{disabled:load === 0}) : ''}</li>`
   }).join('')}</ul></article>`
@@ -315,24 +331,16 @@ function shipyard(state: GameState, ui: Controls) {
       ${ui.button(coins(offer.cost), () => ui.act({ type: 'upgrade', upgrade: id }), { disabled: !offer.available || state.coins < offer.cost })}</li>`
       })
       .join('')}</ul>`
-  return (
-    heading(
-      PORTS[state.port].name,
-      CITY_ECONOMY[state.port].yard,
-      metric('Purse', coins(state.coins)) + metric('Hull', `${state.ship.hull} / ${state.ship.maxHull}`),
-    ) +
-    `<div class="sk-layout"><div class="sk-stack"><article class="sk-card"><div class="sk-card-head"><h2>Refit the schooner</h2></div>${offers(['hold', 'hull', 'guns', 'repair'])}</article>
-    <article class="sk-card"><div class="sk-card-head"><h2>Hire crew</h2></div>${offers(['crew', 'veteran'])}</article>${commandDesk(state,ui)}${mooredPrizes(state,ui)}</div>
-    <details class="sk-fold sk-ledger-fold"><summary>Ship’s register</summary>${details([
-      ['Hull integrity', `${state.ship.hull} / ${state.ship.maxHull}`],
-      ['Hold capacity', `${state.ship.hold} units`],
-      ['Cannons fitted', state.ship.cannons],
-      ['Gunnery rating', state.ship.guns],
-      ['Crew aboard', state.ship.crew],
-      ['Veterans', state.ship.veterans],
-      ['Boarding strength', boardingStrength(state)],
-    ])}<p>Sunstep fits cargo racks. Copperfall forges armor and cannons. Both Copperfall and Meridian sign on veterans.</p><p class="sk-info">Holding the hulls alongside commits both crews. Steering clear stops the fighting. Experienced hands give your crew more fighting strength.</p></details><div class="sk-actions">${ui.button('Practice helm and gunnery', () => ui.act({type:'practiceDrill'}), {secondary:true})}</div></div>`
-  )
+  const tab = ui.settings.yardTab ?? 'refits'
+  const tabButton = (id: typeof tab, label: string) =>
+    `<button type="button" aria-pressed="${id === tab}" data-action="${ui.register(() => { ui.settings.yardTab = id; ui.refresh() })}">${label}</button>`
+  const tabs = `<nav class="yard-tabs" aria-label="Shipyard">${tabButton('refits', 'Refits')}${tabButton('crew', 'Crew')}</nav>`
+  const content = tab === 'refits' ? refitCard(state, ui) :
+    `<div class="sk-stack"><article class="sk-card"><h2>Ship’s company</h2>
+      <p>${state.ship.crew} aboard · Crew health ${Number(boardingStrength(state).toFixed(1))} / ${Number(fullCrewStrength(state).toFixed(1))}</p>
+      ${state.ship.wounds ? ui.button('Treat wounded crew · free', () => ui.act({type:'treatCrew'})) : ''}
+      ${offers(['crew', 'veteran'])}</article>${shipyardCrew(state, ui)}${mooredPrizes(state,ui)}</div>`
+  return heading(PORTS[state.port].name, CITY_ECONOMY[state.port].yard, metric('Purse', coins(state.coins))) + tabs + content
 }
 
 function missionNote(state: GameState) {
@@ -363,7 +371,7 @@ function logbook(state: GameState, ui: Controls) {
       ui.act({type:'chooseAbility',ability:perk}),{disabled:!canLearnPerk(state,perk)})
     return `<li><div><h3>${info.name}</h3><p>${rank >= 0 ? 'Charisma · Negotiation ' + (rank+1) + '. ' : ''}${info.description}${prerequisite}</p></div>${button}</li>`
   }).join('')
-  const abilities = `<p>${points} unspent perk point${points === 1 ? '' : 's'}. ${next} Negotiation ${rank}/3.</p><ul class="sk-offers">${talents}</ul>`
+  const abilities = `<p>${points} unspent perk point${points === 1 ? '' : 's'}. ${next} Negotiation ${rank}/${NEGOTIATION.length}.</p><ul class="sk-offers">${talents}</ul>`
   return (
     heading(
       'Captain’s records',
@@ -374,6 +382,9 @@ function logbook(state: GameState, ui: Controls) {
     ${journal.length ? `<ol class="sk-journal">${journal.map((entry) => `<li><span class="sk-date">Day ${entry.day}</span><span>${safe(entry.text)}</span></li>`).join('')}</ol>` : '<p class="sk-empty">Your first voyage awaits.</p>'}</article>
     <aside class="sk-stack"><article class="sk-card"><div class="sk-card-head"><h2>Reputation</h2><span class="sk-tag">${state.notoriety} renown</span></div><h3>${safe(prestigeTitle(state))}</h3>
     <p class="sk-info">${state.tender === 'helped' ? 'The tender skipper remembers your tow. At Copperfall, that friendship opens a freight contract.' : state.tender === 'passed' ? 'You left the stranded tender to hail another ship. Its skipper remembers the sail on the horizon.' : 'Word of your deeds travels with dock crews and freight skippers.'}</p></article>
+    <article class="sk-card"><h2>Faction standing</h2>
+    <ul>${([...PORT_IDS,'pirates'] as const).map(id=>'<li>'+factionName(id)+' · '+(state.standing?.[id]??0)+'</li>').join('')}</ul>
+    <p>Sunstep and Glasshouse are allies. Copperfall and Meridian are rivals. Pirate flotillas prey on all four. At −3 standing, armed ships of that flag will challenge you.</p></article>
     ${prizeRegister}<article class="sk-card"><div class="sk-card-head"><h2>Captain abilities</h2></div>${abilities}</article>
     <article class="sk-card"><h2>Wayfarer crew</h2>${state.command.aboard.map(hand => '<p>' + handRecord(hand) + '</p>').join('') || '<p>No named hands remain on the Wayfarer watch bill.</p>'}</article>
     <article class="sk-card"><div class="sk-card-head"><h2>The Skyway Beacon</h2></div><p>${missionNote(state)}</p></article><article class="sk-card"><h2>Your first watch</h2>${ui.button('Open captain’s handbook', () => openHandbook(state))} ${ui.button('Conversation voices', () => openVoiceSettings(), { secondary: true })} ${ui.button('Replay opening cinematic', () => openPrologue(), { secondary: true })}</article></aside></div>`
@@ -577,7 +588,9 @@ function authority(state: GameState, ui: Controls) {
 }
 
 function routeLookout(state: GameState,dest:PortId): string {
-  const forecast = raiderForecast(state)
+  const seed=(state.pirateSeed^Math.imul(state.voyageCount+1,0x9e3779b1))>>>0
+  const band=homeRiskBand(patrolStation(state.port,dest,seed))
+  const forecast = raiderForecast(state,band)
   const { exposedValue, cargoValue, low, high } = forecast
   const manifest = `Carried wealth ${exposedValue} crowns · ${state.coins} in your purse + ${cargoValue} in appraised trade cargo.`
   if (state.voyageCount === 0 && state.port === 'sunstep') {
@@ -588,7 +601,7 @@ function routeLookout(state: GameState,dest:PortId): string {
   if (hasCaptainPerk(state,'readRoom')) {
     const traffic=laneTraffic(state,state.port,dest,state.day,leg)
     if (traffic==='raiders') {
-      const profile = rollPirate(state.pirateSeed,leg,exposedValue)
+      const profile = rollPirate(state.pirateSeed,leg,exposedValue,band)
       const contactId = Math.max(leg,(state.lastEncounterId ?? 0)+1)
       const cargo = prizeManifest(state,profile.opponent,contactId)
       const skipper = skipperTerms(state,contactId)
@@ -635,7 +648,7 @@ function voyage(state: GameState, ui: Controls) {
     const canPayCash = state.coins >= toll.crowns
     title = 'A toll on the skyway'
     line = toll.crowns === 0 ? '“Nothing to levy. On your way, Captain.”' : `“${toll.crowns} ${toll.crowns === 1 ? 'crown' : 'crowns'} for passage, Captain.”`
-    copy = `Lookout sights the <strong>${foe.name}</strong> with ${armamentLabel(foe.cannons)}, ${foe.hull} hull and ${crew} (strength ${foe.crew}). Your crew has ${Number(boardingStrength(state).toFixed(2))} fighting strength. While the hulls touch, both crews tire. If theirs yields with both ships afloat, you can take terms. A few crates can break free from a wreck. Fly through them before they fall below the clouds.`
+    copy = `Lookout sights the <strong>${foe.name}</strong> with ${armamentLabel(foe.cannons)}, ${foe.hull} hull and ${crew} (strength ${foe.crew}). Your crew has ${Number(boardingStrength(state).toFixed(2))} fighting strength. Hold either rail alongside to lock the hulls. Both crews then fight until one yields. If theirs yields with both ships afloat, you can take terms. A few crates can break free from a wreck. Fly through them before they fall below the clouds.`
     terms = `<details class="sk-fold"><summary>Toll and surrender terms</summary><p>They count ${state.coins} crowns in your purse and ${toll.cargoValue} in cargo, worth ${toll.exposedValue} together. ${toll.rate !== null && toll.crowns > 0 ? 'Their rate is ' + toll.rate + '%, settled in whole crowns. ' : ''}${canPayCargo ? 'They accept ' + cargoTerms + '. ' : ''}If defeated, you surrender ${cargoTerms}. Commission papers and bonded mail stay aboard.</p></details>`
     terms += `<p><b>Prize command.</b> ${commandReadiness(state)}</p>
       <details class="sk-fold"><summary>Enemy skipper and cargo</summary><p>${skipper.motive}
@@ -656,29 +669,38 @@ function voyage(state: GameState, ui: Controls) {
     const max = Math.min(manifest.quantity,state.ship.hold-cargoUsed(state))
     const skipper = skipperTerms(state,encounterId(leg))
     const decision = leg.prize.offer
+    const scuttle = leg.prize.boardedGold !== undefined
+    const leavePrize = (crates:number) => ui.act({ type:scuttle ? 'scuttlePrize' : 'releasePrize', id:encounterId(leg),crates })
     const command = (who:Commander,label:string) => ui.button(label,() => ui.act({type:'commissionPrize',id:encounterId(leg),commander:who}))
-    title = leg.aggressor === 'player' ? profile.name + ' surrenders' : 'The raider surrenders'
+    title = profile.name + ' surrenders'
     line = 'The gunports close. Across the rail, the skipper lowers the colors.'
     copy = `The ${profile.name.toLowerCase()} is afloat with ${leg.prize.hull.toFixed(1)} / ${profile.hull} hull and ${manifest.quantity} crates of ${GOODS[manifest.good].name.toLowerCase()}.
       A commander can take this ship and its cargo to a berth at ${PORTS[leg.to].name}.`
-    terms = `<p>${commandReadiness(state)}</p><p>${skipper.motive} ${skipper.evidence}</p>`
+    if (scuttle) {
+      const taken = leg.prize.boardedGold!
+      const offered = leg.prize.offeredGold ?? taken
+      copy += ` Stowed prize cargo worth ${taken} of ${offered} crowns. ${cargoUsed(state)}/${state.ship.hold} hold spaces used · ${state.ship.hold-cargoUsed(state)} free. Each space packs up to ${PRIZE_VALUE_PER_SPACE} crowns of prize goods. Sell them at a port market. ${taken < offered ? 'The rest could not fit. ' : ''}Take what fits before scuttling an uncommanded ship.`
+    }
+    const owner = leg.flight?.traffic.find(ship => ship.id === leg.hailed)
+    const cost = owner && leg.flight ? `Commissioning costs 2 standing with ${factionName(shipIdentity(owner,leg.flight).faction)} under any commander.` : ''
+    terms = `<p>${commandReadiness(state)} ${cost}</p><p>${skipper.motive} ${skipper.evidence}</p>`
     if (decision === 'refused') terms += '<p><b>The skipper declined your offer.</b></p>'
     if (decision === 'accepted') terms += '<p><b>The skipper agreed to serve under your colors.</b></p>'
     const mate = qualifiedMate(state)
     buttons = (state.command.hired ? command('hired','Assign spare captain') : '') +
       (mate ? command('mate','Promote First Mate ' + CREW_PROFILES[mate.id].name) : '') +
       (decision === 'accepted' ? command('skipper','Commission ship with its skipper') : '') +
-      (hasCaptainPerk(state,'articles') && decision === 'unasked' ? ui.button(`Offer the skipper command · ${Math.round(skipper.chance*100)}% · one attempt`,
+      (hasCaptainPerk(state,'articles') && decision === 'unasked' ? ui.button(`Offer crew and skipper command · ${Math.round(skipper.chance*100)}% · one attempt`,
         () => ui.act({type:'offerCommand',id:encounterId(leg)})) : '')
     if (max > 0) {
       const options = Array.from({length:max},(_,i) => `<option value="${i+1}" ${i+1 === max ? 'selected' : ''}>${i+1}</option>`).join('')
       buttons += `<label>Crates to take <select data-prize-load>${options}</select></label>` +
-        ui.button('Take selected cargo and release ship', () => {
+        ui.button(scuttle ? 'Take selected cargo and scuttle' : 'Take selected cargo and release ship', () => {
           const selector = ui.page.querySelector<HTMLSelectElement>('[data-prize-load]')
-          if (selector) ui.act({type:'releasePrize',id:encounterId(leg),crates:Number(selector.value)})
+          if (selector) leavePrize(Number(selector.value))
         },{secondary:true})
     } else terms += '<p>Your hold is full.</p>'
-    buttons += ui.button('Release ship with all cargo',() => ui.act({type:'releasePrize',id:encounterId(leg),crates:0}),{secondary:true})
+    buttons += ui.button(scuttle ? 'Scuttle without taking cargo' : 'Release ship with all cargo',() => leavePrize(0),{secondary:true})
   } else if (leg.phase === 'battle') {
     title = 'Under fire'
     line = 'The gun crews stand ready.'

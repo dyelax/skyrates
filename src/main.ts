@@ -175,6 +175,7 @@ function render() {
         if (next === state) return
         state = next
         stored = saveGame(state)
+        if (next.voyage?.flight?.wrecks || leg.flight?.wrecks) world?.update(next)
         if (next.voyage?.phase !== leg.phase) render()
         else if (battle?.terminal && !battle.salvage?.remaining) {
           dispatch({
@@ -185,6 +186,9 @@ function render() {
             enemyHull: battle.enemy.hull,
           })
         }
+      },
+      onAid: contact => {
+        if (!sky.inert && state.voyage) dispatch({type:'aidShip',id:state.voyage.id,contact})
       },
       onAttack: contact => {
         if (!sky.inert && state.voyage) dispatch({ type: 'attackMerchant', id: state.voyage.id, contact })

@@ -128,7 +128,8 @@ test('refusal requires live combat; winning or escaping keeps the cargo and pays
     if (result === 'boarded') assert.equal(arrived.voyage?.phase, 'prize')
     assert.deepEqual(arrived.cargo, s.cargo)
     assert.equal(arrived.ship.hull, 57)
-    assert.equal(arrived.coins, 245 + bounty)
+    assert.equal(arrived.coins, 245)
+    assert.equal(arrived.prizeCargo?.cost ?? 0, bounty)
   }
 })
 

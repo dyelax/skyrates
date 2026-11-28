@@ -452,3 +452,29 @@
 .flight-world .flight-port-battery {
   margin-bottom: var(--notice-space, 0px);
 }
+
+.flight-boarding-progress {
+  display: block;
+  width: min(100%, 13rem);
+  height: .55rem;
+  margin: .3rem auto;
+  accent-color: #dfb675;
+}
+
+.flight-world .flight-mark.traffic small {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  color: #f3dab1;
+}
+
+.flight-world .flight-fire {
+  flex-direction: column;
+  gap: 2px;
+  border-color: #eac77d;
+}
+.flight-fire span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

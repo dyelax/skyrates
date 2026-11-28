@@ -139,12 +139,16 @@ test('a spare captain or either qualified first mate delivers the surviving ship
     s=reload(finish(s,'boarded'))
     assert.equal(s.voyage?.phase,'prize')
     assert.equal(s.voyage.prize?.hull,21.25)
-    const before=s.coins
+    const before=s.coins, carriedPurse=s.prizeCargo!.cost
+    assert.ok(carriedPurse > 0)
     const command={type:'commissionPrize',commander,id} as const
     s=reload(settleThenFlyToPort(s,command))
     assert.equal(s.voyage,null)
     assert.equal(s.port,'sunstep')
     assert.equal(s.coins,before)
+    assert.equal(s.prizeCargo?.cost,carriedPurse)
+    assert.equal(s.prizeGold,undefined)
+    assert.equal(s.standing?.pirates,-2)
     assert.equal(s.ship.crew,crew)
     assert.equal(s.command.hired,false)
     assert.equal(qualifiedMate(s),undefined)
@@ -173,9 +177,13 @@ test('a spare captain or either qualified first mate delivers the surviving ship
 
 test('new captains can claim only agreed cargo that fits or grant free passage once', () => {
   const start=departure()
-  start.cargo.glass={quantity:11,cost:121}
+  start.cargo.glass={quantity:10,cost:110}
   start.freight={from:'sunstep',to:'glasshouse',pay:18,special:false}
-  let s=reload(finish(toBattle(start),'boarded'))
+  const fight=toBattle(start)
+  const flight=fight.voyage!.flight!
+  flight.traffic.find(actor=>actor.id===fight.voyage!.hailed)!.purse=10
+  let s=reload(finish(fight,'boarded'))
+  assert.equal(s.prizeCargo?.quantity,1)
   const id=s.voyage!.id, manifest=prizeManifest(s,s.voyage!.pirate!.opponent,id)
   assert.equal(act(s,{type:'offerCommand',id}),s)
   for (const commander of ['hired','mate','skipper'] as const)
@@ -236,9 +244,12 @@ test('new and returning captains can spend three separately earned perks; old sp
     seen.add(choice)
     assert.equal(act(answer,offer),answer)
     assert.deepEqual(act(reload(s),offer),answer)
-    if (choice==='accepted')
-      assert.equal(settleThenFlyToPort(answer,{type:'commissionPrize',id,commander:'skipper'}).command.prizes[0].commander,'skipper')
-    else {
+    if (choice==='accepted') {
+      const signed=settleThenFlyToPort(answer,{type:'commissionPrize',id,commander:'skipper'})
+      assert.equal(signed.command.prizes[0].commander,'skipper')
+      assert.equal(signed.standing?.pirates,-2)
+      assert.equal(signed.politicalDeeds?.[0]?.kind,'defection')
+    } else {
       assert.equal(settleThenFlyToPort(answer,{type:'commissionPrize',id,commander:'skipper'}),answer)
       assert.equal(settleThenFlyToPort(answer,{type:'commissionPrize',id,commander:'hired'}).command.prizes[0].commander,'hired')
     }

@@ -5,6 +5,7 @@ export interface RaiderProfile {
   id: 'scout' | 'cutter' | 'corsair'
   name: string
   cannons: number
+  bowRating?: number
   hull: number
   crew: number
 }
@@ -12,7 +13,7 @@ export interface RaiderProfile {
 export const RAIDER_PROFILES: readonly RaiderProfile[] = [
   { id: 'scout', name: 'Scout', cannons: 1, hull: 62, crew: 5 },
   { id: 'cutter', name: 'Cutter', cannons: 2, hull: 82, crew: 8.3 },
-  { id: 'corsair', name: 'Corsair', cannons: 4, hull: 110, crew: 13 },
+  { id: 'corsair', name: 'Corsair', cannons: 4, bowRating: 1, hull: 110, crew: 13 },
 ]
 
 // Each percentage within a band is equally likely. Promotion moves the pirate up one ship class.
@@ -79,7 +80,9 @@ function levy(wealth: number, rate: number) {
   return Math.min(Math.floor(wealth / 2), Math.max(Math.ceil(wealth / 20), Math.round(wealth * rate / 100)))
 }
 
-export function raiderForecast(state: Manifest) {
+export const raiderRankFloor = (riskBand:number) => riskBand>=3 ? 2 : riskBand>=2 ? 1 : 0
+
+export function raiderForecast(state: Manifest, riskBand=0) {
   const appraisal = appraise(state)
   const { exposedValue } = appraisal
   const bands = LEVY_BANDS.map(band => ({ ...band, low: levy(exposedValue, band.min), high: levy(exposedValue, band.max) }))
@@ -90,6 +93,8 @@ export function raiderForecast(state: Manifest) {
     const promoted = i === 0 ? 0 : weights[i - 1] * promote
     return { profile, chance: retained + promoted }
   })
+  const floor=raiderRankFloor(riskBand)
+  for (let i=0;i<floor;i++) { ships[floor].chance+=ships[i].chance; ships[i].chance=0 }
   return { ...appraisal, bands, ships, low: bands[0].low, high: bands[bands.length - 1].high }
 }
 
@@ -125,14 +130,14 @@ function choose(weights: number[], roll: number): number {
   return weights.length - 1
 }
 
-export function rollPirate(seed: number, voyage: number, wealth: number): PirateTerms {
+export function rollPirate(seed: number, voyage: number, wealth: number, riskBand=0): PirateTerms {
   const key = mix(seed ^ mix(voyage))
   const draw = (counter: number) => mix(key + Math.imul(counter, 0x9e3779b9)) / 0x100000000
   const band = LEVY_BANDS[choose(LEVY_BANDS.map(b => b.chance), draw(1) * 100)]
   const rate = band.min + Math.floor(draw(2) * (1 + band.max - band.min))
   const base = choose(patrolFor(wealth).weights, draw(3) * 100)
   const rank = Math.min(RAIDER_PROFILES.length - 1, base + Number(draw(4) * 100 < band.promotion))
-  return { rate, crowns: levy(wealth, rate), opponent: RAIDER_PROFILES[rank].id }
+  return { rate, crowns: levy(wealth, rate), opponent: RAIDER_PROFILES[Math.max(rank,raiderRankFloor(riskBand))].id }
 }
 
 export function legacyPirateTerms(wealth: number): PirateTerms {

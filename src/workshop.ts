@@ -4,7 +4,7 @@ import { npcAtPort, npcName, type ContactWriter } from './characters'
 import { mountStationTalk } from './dock-talk'
 import { icon } from './icons'
 import { renderInterior, type InteriorView } from './interiors'
-import { PORTS, type Command, type GameState } from './model'
+import { PORTS, cargoUsed, type Command, type GameState } from './model'
 import { ROOM_SCENES, roomTargets, type RoomPoint } from './workshop-scenes'
 import { mountRoomPan } from './workshop-camera'
 import type { RoomTarget, Station } from './voxel/workroom-plan'
@@ -70,7 +70,7 @@ export function mountWorkshop(
   section.innerHTML = `<div class="atelier-view"><div class="room-plate">
       <img class="room-picture" alt="${roomDescription}" draggable="false" src="${artwork(painting)}" fetchpriority="high">
       <div class="atelier-places">${hotspots}</div></div></div>
-    <div class="atelier-caption"><small>${PORTS[port].name}</small><h1>${title}</h1></div>
+    <div class="atelier-caption"><small>${PORTS[port].name}</small><h1>${title}</h1>${station === 'market' ? '<button type="button" class="sk-button" data-quick-prize hidden></button>' : ''}</div>
     <button type="button" data-quay class="atelier-back" aria-label="Return to harbor">${icon('arrow-right')} Harbor</button>
     <div class="atelier-tools"><button type="button" class="room-hints" aria-label="Show place names" aria-pressed="false" title="Show place names (H)">${icon('scan-eye')}</button>
     <button type="button" class="atelier-home" aria-label="Return to the entrance" title="Return to the entrance (Home)">${icon('compass')}</button></div>
@@ -103,6 +103,23 @@ export function mountWorkshop(
     returnTo?.focus({ preventScroll: true })
     returnTo = undefined
   }
+  const quickPrize = section.querySelector<HTMLButtonElement>('[data-quick-prize]')
+  function refreshPrize() {
+    if (!quickPrize) return
+    const state = current()
+    const lot = state.prizeCargo
+    quickPrize.hidden = !lot
+    if (lot) {
+      quickPrize.textContent = `Sell prize cargo · ${lot.cost} cr`
+      quickPrize.title = `${lot.quantity} spaces in chests · ${state.ship.hold-cargoUsed(state)} free`
+      quickPrize.dataset.quote = String(lot.cost)
+    }
+  }
+  refreshPrize()
+  quickPrize?.addEventListener('click', () => {
+    act({type:'sellPrize', port, quote:Number(quickPrize.dataset.quote)})
+    refreshPrize()
+  }, opts)
   function writeLedger() {
     const old = ledger.querySelector<HTMLElement>('.sk-room-ledger')?.scrollTop ?? 0
     renderInterior(ledger, station, current(), act, navigate, recordContact, true)
@@ -179,7 +196,7 @@ export function mountWorkshop(
 
   return {
     key: port + '/' + station,
-    refresh() { if (!paper.hidden) writeLedger() },
+    refresh() { refreshPrize(); if (!paper.hidden) writeLedger() },
     dispose() { abort.abort(); talk.replaceChildren(); ledger.replaceChildren() },
   }
 }

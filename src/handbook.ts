@@ -31,11 +31,11 @@ export function openHandbook(state: GameState) {
     ],
     [
       'How do I fight and board?',
-      'Visit Vale or a shipyard for an optional Harbor Watch exercise with chalk rounds. Watch the cutter signal, steer toward the buoy, turn your port gun toward the other ship and fire. The first impact costs hull. A square bow into a rail hurts that rail more. Both crews fight while touching and keep their remaining strength when apart. Steer clear or push off. An enemy with an exhausted crew and an intact hull yields. Replay the drill at the yard.',
+      'Visit Vale or a shipyard for an optional Harbor Watch exercise with chalk rounds. Watch the cutter signal, steer toward the buoy, turn your port gun toward the other ship and fire. The first impact costs hull. A square bow into a rail hurts that rail more. In live combat, a short mark at a muzzle means that loaded gun has a target. Press Fire or Space to discharge every marked gun. To board, stay alongside on matching or opposite headings until the boarding lines hold. Both ships then stop while the crews fight. Boarding preserves more of the purse. Prize chests fill one hold space per 10 crowns of quoted value. A market buys them when you choose to sell. Its local warehouse can keep them for a later visit. Any shipyard treats wounded crew. Replay the drill at the yard.',
     ],
     [
       'What changes as people hear of me?',
-      'Giving a stranded skipper a tow costs a day and earns a referral. Victories and public service bring renown. When the beacon lights, open your log to choose a trade, gunnery or leadership ability.',
+      'The captain’s log tracks each flag separately. Opening hostilities costs 3 standing, rescuing a ship earns 2 with its flag, and keeping a captured vessel costs 2 with its former flag under any commander. Winning in self-defense leaves standing intact. Armed patrols challenge a captain at −3. Giving a stranded skipper a tow also earns a referral.',
     ],
     [
       'Where can I repair and refit?',

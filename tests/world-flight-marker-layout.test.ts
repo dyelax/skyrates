@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bearingPosition, combatLabelPosition } from '../src/world-flight-marker-layout'
+import { trafficLabelPosition, bearingPosition, combatLabelPosition } from '../src/world-flight-marker-layout'
 
 test('edge bearings keep the full range chip and wrap continuously around four corners', () => {
   for (const [width, height] of [
@@ -64,4 +64,14 @@ test('visible north and south navigators leave a smooth clear lane for offscreen
       previous = p
     }
   }
+})
+
+test('traffic tags follow visible hulls near the rim and make room for ports and adjacent ships', () => {
+  const map = { left: 246, top: 64, bottom: 173 }
+  const first = trafficLabelPosition({ x: 140, y: 255 }, 390, 844, 145, [], map)!
+  const second = trafficLabelPosition({ x: 154, y: 265 }, 390, 844, 145, [first.bounds], map)!
+  assert(second.y > first.y + 32)
+  assert.equal(trafficLabelPosition({ x: -1, y: 240 }, 390, 844, 145, []), undefined)
+  const rim = trafficLabelPosition({ x: 386, y: 220 }, 390, 844, 145, [], map)!
+  assert(rim.bounds.right <= 390 && rim.bounds.top > map.bottom)
 })

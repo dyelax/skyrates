@@ -106,3 +106,5 @@
   .atelier-tray .sk-room-ledger { max-height:min(70dvh, calc(100dvh - 70px - var(--notice-space,0px))); }
   .station-pin .station-label { font-size:12px; max-width:108px; }
 }
+
+.atelier-caption [data-quick-prize] { margin-top: 8px; pointer-events: auto; }

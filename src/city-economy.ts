@@ -28,7 +28,7 @@ export const CITY_ECONOMY: Record<PortId, CityEconomy> = {
     tradeLead:
       'Glasshouse furnace crews buy provisions. Copperfall’s winter garden pays for living pear grafts. Only Sunstep sells the nursery lots.',
     stock: { provisions: 42, machinery: 2, grafts: 3 },
-    upgrades: ['hold', 'crew', 'repair'],
+    upgrades: ['sails', 'helm', 'hold', 'crew', 'repair'],
     specialty: 'grafts',
     order: {
       good: 'governors',
@@ -48,7 +48,7 @@ export const CITY_ECONOMY: Record<PortId, CityEconomy> = {
     tradeLead:
       'Copperfall is glazing its winter gardens. The rarer prism blanks sell to Meridian’s weather pilots once the outer route opens.',
     stock: { provisions: 6, glass: 36, prisms: 2 },
-    upgrades: ['crew', 'repair'],
+    upgrades: ['sails', 'crew', 'repair'],
     specialty: 'prisms',
     order: {
       good: 'soundings',
@@ -68,7 +68,7 @@ export const CITY_ECONOMY: Record<PortId, CityEconomy> = {
     tradeLead:
       'Sunstep imports machinery and matched spindles for its orchard lifts. The yard’s heavy plating and cannon refits are exclusive to its proof slip.',
     stock: { provisions: 9, machinery: 30, governors: 3 },
-    upgrades: ['hull', 'guns', 'veteran', 'repair'],
+    upgrades: ['hull', 'guns', 'chaser', 'veteran', 'repair'],
     specialty: 'governors',
     order: {
       good: 'grafts',
@@ -88,7 +88,7 @@ export const CITY_ECONOMY: Record<PortId, CityEconomy> = {
     tradeLead:
       'The outer crews pay handsomely for provisions. Sealed sounding folios from this desk earn their best return at the Glasshouse furnaces.',
     stock: { provisions: 4, glass: 4, soundings: 2 },
-    upgrades: ['veteran', 'repair'],
+    upgrades: ['helm', 'veteran', 'repair'],
     specialty: 'soundings',
     order: {
       good: 'prisms',

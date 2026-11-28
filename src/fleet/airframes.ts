@@ -145,7 +145,7 @@ function solarPanel(
   for (const u of [0, 1]) b.beam(point(u, 0), point(u, 1), 0.38, paint('#d0ad76', cloth, 2, root))
 }
 
-export function buildAirframe(livery: Livery, guns: Pick<Gun, 'side' | 'station'>[]): Float32Array {
+export function buildAirframe(livery: Livery, guns: Pick<Gun, 'side' | 'station'>[], bowRating = 0): Float32Array {
   const b = new Builder(),
     p = liveries[livery]
   const dark = paint(p.hull),
@@ -255,6 +255,12 @@ export function buildAirframe(livery: Livery, guns: Pick<Gun, 'side' | 'station'
       b.beam([x, h + 1, 0], [x + 8, 1, side * 8], 0.3, rope)
     }
     b.triangle([x, h + 3.6, 0], [x - 7, h + 3, 0.7], [x, h + 1.2, 0], paint(p.trim, cloth))
+  }
+  if (bowRating) {
+    b.box(31, 2.3, 0, 7, 2, 4.7, paint('#653c2e'))
+    b.beam([30, 4.4, 0], [42, 4.9, 0], 2.6, gunmetal)
+    b.box(41, 4.9, 0, 1.6, 3.0, 3.0, brass)
+    b.box(42, 4.9, 0, 1, 1.7, 1.7, paint('#252e31', metal))
   }
   const width = Math.min(1, 12 / guns.length)
   for (const gun of guns) {

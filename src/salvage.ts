@@ -23,6 +23,8 @@ export interface SalvageArea {
 export interface SalvageLoad {
   manifest: PrizeManifest
   free: number
+  capacity?: number
+  reach?: number
 }
 
 const bound = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -114,7 +116,7 @@ export function collectCargo(
     for (const c of s.crates) {
       if (c.taken || room <= 0) continue
       const p = fallingPoint(c, s.remaining, wind, area)
-      if (Math.hypot(p.x - ship.x, p.y - ship.y) <= 29) {
+      if (Math.hypot(p.x - ship.x, p.y - ship.y) <= (load.reach ?? 29)) {
         c.taken = true
         room--
         picked++

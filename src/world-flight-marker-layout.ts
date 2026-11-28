@@ -44,6 +44,35 @@ export function combatLabelPosition(player: Point, opponent: Point, enemy: boole
   const t = Math.max(0, Math.min(1, (155 - gap) / 95))
   const blend = t * t * (3 - 2 * t)
   return enemy
-    ? { x: opponent.x + 30 * blend, y: opponent.y - 36 }
-    : { x: player.x - 28 * blend, y: player.y - 36 + 67 * blend }
+    ? { x: opponent.x + 30 * blend, y: opponent.y - 60 }
+    : { x: player.x - 28 * blend, y: player.y + 63 }
+}
+
+export type LabelBounds = { left: number; right: number; top: number; bottom: number }
+
+/** Keep visible traffic tagged near its hull; an offscreen neighbor belongs on the chart. */
+export function trafficLabelPosition(
+  hull: Point,
+  width: number,
+  height: number,
+  chipWidth: number,
+  occupied: readonly LabelBounds[],
+  map?: MapBounds,
+) {
+  if (hull.x < 0 || hull.x > width || hull.y < 0 || hull.y > height) return
+  const half = chipWidth / 2
+  const x = Math.max(half + 3, Math.min(width - half - 3, hull.x))
+  for (const offset of [-30, 32, -63, 65]) {
+    const y = hull.y + offset
+    if (y < 66 || y > height - 66) continue
+    const bounds = { left: x - half - 2, right: x + half + 2, top: y - 17, bottom: y + 17 }
+    if (map && bounds.right >= map.left && bounds.top < map.bottom + 4 && bounds.bottom > map.top - 4) continue
+    if (
+      occupied.some(
+        (b) => bounds.left < b.right && bounds.right > b.left && bounds.top < b.bottom && bounds.bottom > b.top,
+      )
+    )
+      continue
+    return { x, y, edge: false, bounds }
+  }
 }

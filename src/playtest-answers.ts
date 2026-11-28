@@ -20,6 +20,8 @@ export function assessPlaytest(text: string, state: GameState, view: string) {
     if (/\b(raider|pirate|toll|highwayman)\b/i.test(question)) {
       if (state.voyage?.aggressor === 'player') {
         reply = 'You raised hostile colors against the ' + worldOpponent(state).name + '. It may fight or run. Take a surviving prize by boarding, or gather any crates before they fall. A merchant pays no defense bounty.'
+      } else if (state.voyage?.phase === 'battle' && state.voyage.aggressor === 'defense') {
+        reply = state.voyage.rescueFor ? 'You intervened to defend a ship. Defeat its attacker to earn standing with the rescued flag.' : 'An armed patrol is enforcing its faction’s standing with you. Winning this fight in self-defense carries no standing penalty.'
       } else if (state.voyage?.phase === 'raider' || state.voyage?.phase === 'battle') {
         const toll = raiderToll(state)
         const cargo = toll.settlement.cargo.length ? ' They also accept ' + tollSettlementLabel(toll.settlement) + '.' : ''
@@ -42,10 +44,10 @@ export function assessPlaytest(text: string, state: GameState, view: string) {
     if (!reply && /\b(hold|crates|capacity)\b/i.test(question))
       reply = `Your hold carries ${cargoUsed(state)} of ${state.ship.hold} crates. Sunstep’s liftwrights fit cargo racks. Bonded mail travels in its own locker.`
     if (!reply && /\b(dodge|cannon|gun|broadside|fire|shoot)\b/i.test(question))
-      reply = `You have ${state.ship.cannons} fitted cannon${state.ship.cannons === 1 ? '' : 's'}. Steer out of the incoming fire line, then turn until a fitted gun bears on the other ship. Tap Port or Starboard to fire every ready gun on that rail. Guns reload one at a time on each side. Shoot early or hold for the whole broadside. Later Copperfall refits add matched banks, up to 24 guns per rail. Practice the sequence at a shipyard.`
+      reply = `You have ${state.ship.cannons} fitted cannon${state.ship.cannons === 1 ? '' : 's'}. Steer out of the incoming fire line, then turn until a fitted gun bears on the other ship. Short muzzle marks show which loaded guns have a hostile target. Tap Fire or press Space to discharge every marked gun. Each reloads independently, so you can shoot early or hold for a broadside. Copperfall can also fit a bow chaser and build the rails out to 24 guns per side. Practice the sequence at a shipyard.`
     if (!reply && /\b(board|boarding|melee|grapple)\b/i.test(question))
       reply =
-        'Steer alongside or choose Close in. The crew meters drain only while the hulls touch. Steer clear or use Push off to disengage. New hands and veterans increase your starting strength. If the enemy crew yields while its hull is afloat, you can negotiate over the prize.'
+        'Come alongside on either rail and hold position until the boarding lines are fast. You can leave while the lines are going over. Once locked, both ships stop and their crews fight. A boarded ship yields more prize money. Prize chests use hold space. Choose Sell prize cargo at the market for their quoted value, or store them ashore. Visit the shipyard to treat wounds.'
     if (!reply && /\b(wind|squall|weather|drift)\b/i.test(question)) {
       const w = voyageWeather(state)
       reply = `${w.summary}. Wind blows toward ${w.bearing} at ${w.knots} knots. The chart shows the route forecast. In battle, each gun fires straight out from its rail. Wind carries both ships and rounds downwind.`
