@@ -16,6 +16,17 @@ The harbor makes a short expedition feel complete. The player approaches a recog
 - **Other ships create both excitement and confusion.** Artfoundry enjoyed fights against several ships and described getting unexpectedly swamped while focusing on one. Showing which guns have targets, which flags are fighting, and whom an intervention would help makes the same situation a choice. [Artfoundry’s review](https://apps.apple.com/us/app/privateers-pirate-wars/id6759914444?platform=iphone&see-all=reviews)
 - **The first waters still have value.** Badassi enjoyed the starting map and gun progression and wanted to return. Other players describe later upgrade grinds and sharp difficulty jumps. Keeping Sunstep accessible and tying valuable traffic to geography gives captains control over the risk they take. A merchant with a rich purse can tempt them off a safe course without increasing every ship’s strength when the player levels. [Player reviews](https://apps.apple.com/us/app/privateers-pirate-wars/id6759914444?platform=iphone&see-all=reviews)
 
+## How crowded the sky feels
+
+We sampled the same 458 camera positions, one second apart, across three Skyrates crossings before and after adding island anchorages and regional carriers. Counts refer to other hulls visible simultaneously. The geography and seeds stayed fixed between passes.
+
+| Viewport | Samples with 2–5 other ships, before → after | Median islets in view, before → after |
+| --- | --- | --- |
+| Phone, 390 px | 31% → 72% | 1 → 2 |
+| Desktop, 1220 px | 33% → 76% | 1 → 2 |
+
+On the phone, 11% of the tuned samples still showed an open reach with no other ship. The added ships are mostly civilians. More sails in view give the player more decisions about whom to approach without making every crossing a running fight.
+
 ## Skyrates decisions
 
 The individual ready-gun markers, four home-port institutions, persistent faction standing, richer outer skies, boarding prize, and Charisma route to recruiting a captain are Skyrates rules. The exact firing arcs, boarding timer, reward share, procedural island algorithm and political rules of the reference cannot be measured from this footage alone. Boarding for a larger prize and remaining locked until a result also draw on the player’s own account of Privateers.
