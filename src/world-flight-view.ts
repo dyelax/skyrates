@@ -3,7 +3,7 @@ import { recovered } from './salvage'
 import { shipIdentity, factionName, trafficArmament } from './world-factions'
 import { nearbyRescue } from './world-skirmishes'
 import { mountFlightMinimap } from './world-flight-minimap'
-import { bearingPosition, combatLabelPosition, type MapBounds } from './world-flight-marker-layout'
+import { bearingPosition, combatLabelPosition, trafficLabelPosition, type LabelBounds, type MapBounds } from './world-flight-marker-layout'
 import { GOODS, PORTS, PORT_IDS, type PortId } from './data'
 import { CITY_ECONOMY } from './city-economy'
 import { npcAtPort, npcName } from './characters'
@@ -271,23 +271,46 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
     }
   }
   function positionMarks() {
+    const occupied: LabelBounds[] = []
+    if (battle) {
+      for (const id of ['fight-player', 'fight-enemy']) {
+        const mark = marks.get(id),
+          at = anchors.get(id)?.at()
+        if (!mark || !at) continue
+        const half = (widths.get(mark) ?? 140) / 2
+        occupied.push({ left: at.x - half, right: at.x + half, top: at.y - 23, bottom: at.y + 23 })
+      }
+    }
     for (const id of visibleMarks) {
       const el = marks.get(id)!,
         anchor = anchors.get(id)!,
         at = anchor.at()
-      const hidden = !anchor.edge && (at.x < -64 || at.y < -64 || at.x > w + 64 || at.y > h + 64)
+      const chipWidth = widths.get(el) ?? 120
+      const traffic = id.startsWith('ship-')
+      const tag = traffic ? trafficLabelPosition(at, w, h, chipWidth, occupied, mapBounds) : undefined
+      const hidden = traffic ? !tag : !anchor.edge && (at.x < -64 || at.y < -64 || at.x > w + 64 || at.y > h + 64)
       if (el.hidden !== hidden) el.hidden = hidden
       if (hidden) continue
-      const pos = anchor.edge
-        ? bearingPosition(
-            at,
-            w,
-            h,
-            underway,
-            widths.get(el) ?? 120,
-            id.startsWith('port-') ? mapBounds : undefined,
-          )
-        : { ...at, edge: false }
+      const pos =
+        tag ??
+        (anchor.edge
+          ? bearingPosition(
+              at,
+              w,
+              h,
+              underway,
+              widths.get(el) ?? 120,
+              id.startsWith('port-') ? mapBounds : undefined,
+            )
+          : { ...at, edge: false })
+      if (tag) occupied.push(tag.bounds)
+      else if (id.startsWith('port-'))
+        occupied.push({
+          left: pos.x - chipWidth / 2,
+          right: pos.x + chipWidth / 2,
+          top: pos.y - 16,
+          bottom: pos.y + 16,
+        })
       el.classList.toggle('edge', pos.edge)
       const transform = 'translate3d(' + pos.x.toFixed(2) + 'px,' + pos.y.toFixed(2) + 'px,0) translate(-50%,-50%)'
       if (transforms.get(el) !== transform) {
@@ -385,13 +408,12 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
         mark(
           'ship-' + actor.id,
           text,
-          () => offset(actor.ship, -29),
+          () => sky.project(actor.ship),
           icon(actor.kind === 'raider' ? 'flag' : 'sailboat') + '<span>' + escapeText(actor.name) + role + '<small>' + flag + ' · ' + details + '</small></span>',
           'traffic ' + actor.kind,
           () => {
             if (nearbyHail(flight, true)?.id === actor.id) hail(actor.id)
           },
-          d < 300,
         )
       }
       if (battle) {

@@ -1,5 +1,5 @@
 import { PORT_IDS, type PortId } from './data'
-import { islandNoise, skyIsletsNear } from './world-islets'
+import { islandNoise, skyIsletsNear, laneDistance } from './world-islets'
 import { homeRiskBand } from './world-factions'
 import { WORLD_PORTS } from './world-coordinates'
 import type { WorldFlight, WorldTraffic, WorldPose } from './world-flight'
@@ -114,7 +114,7 @@ export function refreshLocalTraffic(f: WorldFlight) {
   for (const isle of skyIsletsNear(f.player, ASCENT_RANGE + 390)) {
     // Wild rocks may have a survey launch. Most inhabited rocks support a
     // local lighter or a longer ferry circuit around the neighboring lane.
-    if (islandNoise(isle.seed, 63) < (isle.kind === 'wild' ? 0.63 : 0.12)) continue
+    if (!isle.roadstead && islandNoise(isle.seed, 63) < (isle.kind === 'wild' ? 0.63 : 0.12)) continue
     const major = isle.radius + 51 + islandNoise(isle.seed, 61) * 56
     const shuttle = islandNoise(isle.seed, 62) < 0.37
     const rx = shuttle ? major + 175 : major,
@@ -132,6 +132,31 @@ export function refreshLocalTraffic(f: WorldFlight) {
         (19 + 14 * islandNoise(isle.seed, 68)),
     }
     admit('local:' + isle.id.slice(6), isle.region, isle.seed, run)
+    const laneGap=laneDistance(isle)
+    const feeder=!isle.roadstead && isle.kind!=='wild' && laneGap>390 && laneGap<2300 && islandNoise(isle.seed,77)<0.76
+    if (isle.roadstead || feeder) {
+      // Two separate businesses share the anchorage: a local lighter works the
+      // rock, while a regional carrier sails a longer, counter-running circuit.
+      const cargoSeed = isle.seed ^ 0xa9af0
+      const carrier = {
+        ...run,
+        kind: 'shuttle' as const,
+        major: 205 + 75 * islandNoise(cargoSeed, 3),
+        bearing: run.bearing + 0.85,
+        phase: run.phase + 2.3,
+        period: -run.period * 1.31,
+      }
+      admit('carrier:' + isle.id.slice(6), isle.region, cargoSeed, carrier)
+      if (isle.roadstead && islandNoise(cargoSeed, 5) < 0.32) {
+        admit('ferry:' + isle.id.slice(6), isle.region, cargoSeed ^ 0x35aa, {
+          ...run,
+          phase: run.phase - 2,
+          bearing: run.bearing - 0.65,
+          period: run.period * 0.92,
+        })
+      }
+      if (isle.roadstead) continue
+    }
     const band=homeRiskBand(run.center)
     if (band>0 && islandNoise(isle.seed,75) < 0.025+band*0.026) {
       admit('patrol:'+isle.id.slice(6),isle.region,isle.seed,{...run,phase:run.phase+1.2,period:run.period*1.08})
@@ -156,5 +181,5 @@ export function refreshLocalTraffic(f: WorldFlight) {
   }
 }
 export function persistentTrafficId(id: string) {
-  return /^lane-\d+$|^(local|patrol):-?\d+:-?\d+$|^harbor:(sunstep|glasshouse|copperfall|meridian):[01]$/.test(id)
+  return /^lane-\d+$|^(local|patrol|carrier):-?\d+:-?\d+$|^(local|carrier|ferry):r[0-5]:\d+$|^harbor:(sunstep|glasshouse|copperfall|meridian):[01]$/.test(id)
 }
