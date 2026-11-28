@@ -6,6 +6,7 @@ import { npcAtPort, npcName } from './characters'
 import { icon } from './icons'
 import {
   boardingStrength,
+  fullCrewStrength,
   commandReadiness,
   encounterId,
   hasCaptainPerk,
@@ -391,7 +392,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
           'fight-player',
           'Your ship status',
           () => combatAnchor(false),
-          bars('You', battle.player, battle.playerCrew, boardingStrength(state)),
+          bars('You', battle.player, battle.playerCrew, fullCrewStrength(state)),
           'combat',
           () => pause(true),
         )
@@ -518,6 +519,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
     }
     read('air').textContent =
       flight.weather.knots + ' kn ' + flight.weather.bearing + ' · ' + flight.weather.summary
+    if (state.prizeGold) read('distance').textContent += ' · ' + state.prizeGold + ' cr to bank'
     read('throttle').textContent = throttleNames[throttle]
     read('speed').textContent = Math.round(Math.hypot(p.vx, p.vy)) + ' m/s'
     root.classList.toggle('moored', !underway)

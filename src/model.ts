@@ -1,3 +1,4 @@
+import { bankPrizeGold, type HarborStores } from './harbor-stores'
 import { merchantShip } from './merchant-ships'
 import {
   startWorldPursuit,
@@ -49,7 +50,7 @@ import {
 } from './data'
 import { allotment, CITY_ECONOMY, exchangeCycle } from './city-economy'
 import { changeContact, validContacts, witnessCityOrder, type Contacts, type ContactCommand } from './characters'
-import { buyerOffers, buyerOrders, deliverableQuantity, expireBuyerOrders, reconcileBuyerCargo, validBuyerLedger,
+import { buyerOffers, buyerOrders, deliverableQuantity, expireBuyerOrders, reconcileBuyerCargo, validBuyerLedger, stampedQuantity,
   type BuyerCommand, type BuyerLedger } from './buyer-orders'
 import { gardenWorkReceipt, harvestLot, validGarden, type WinterGarden } from './winter-garden'
 export * from './winter-garden'
@@ -76,6 +77,7 @@ export interface Ship {
   cannons: number
   crew: number
   veterans: number
+  wounds?: number
 }
 export interface MarketVisit {
   day: number
@@ -115,6 +117,8 @@ export interface GameState {
   port: PortId
   day: number
   coins: number
+  prizeGold?: number
+  stores?: HarborStores
   cargo: Record<GoodId, CargoLot>
   ship: Ship
   command: CommandRegister
@@ -149,6 +153,8 @@ export const CAMPAIGN_RESULTS: Record<BattleEnding, BattleResult> = {
   victory:'enemyWreck', defeat:'ownWreck', escaped:'escaped', boarded:'surrendered', yielded:'yielded', withdrawn:'withdrawn', mutualWreck:'mutualWreck',
 }
 export type Command =
+  | { type: 'storeCargo' | 'loadStores'; port: PortId; good: GoodId; quantity: number }
+  | { type: 'treatCrew' }
   | ContactCommand
   | BuyerCommand
   | PrizeCommand
@@ -284,8 +290,12 @@ export function cityService(state: GameState) {
   return null
 }
 
-export function boardingStrength(state: GameState): number {
+export function fullCrewStrength(state: GameState): number {
   return (state.ship.crew + 1.5 * state.ship.veterans) * (hasCaptainPerk(state, 'leader') ? 1.25 : 1)
+}
+
+export function boardingStrength(state: GameState): number {
+  return Math.max(0, fullCrewStrength(state) - (state.ship.wounds ?? 0))
 }
 
 export function prestigeTitle(state: GameState): string {
@@ -442,6 +452,11 @@ function arrive(state: GameState, port: PortId) {
   state.mooredFlight = voyage.flight
   state.port = port
   state.voyage = null
+  const banked = bankPrizeGold(state)
+  if (banked) {
+    record(state, 'Deposited ' + banked + ' prize crowns at the ' + PORTS[port].name + ' countinghouse.')
+    state.pendingNotices.push(state.notice)
+  }
   rememberMarket(state)
   record(state, 'Docked at ' + PORTS[state.port].name + ' after leaving ' + PORTS[previous].name + '.')
   if (state.freight?.to === state.port) {
@@ -892,6 +907,18 @@ function finishBattle(state: GameState, action: Extract<Command,{type:'resolveBa
   const ourHull = terminal ? leg.battle!.player.hull : action.hull
   const theirHull = terminal ? leg.battle!.enemy.hull : action.enemyHull ?? profile.hull
   if (!Number.isFinite(theirHull)) return false
+  if (leg.battle) {
+    // A checkpoint holds remaining strength for this entire fight, including earlier wounds.
+    const wounds = fullCrewStrength(state) - Math.min(boardingStrength(state), leg.battle.playerCrew)
+    if (wounds > 0) state.ship.wounds = wounds
+  }
+  const prizeLost = outcome === 'ownWreck' || outcome === 'mutualWreck' || outcome === 'lost'
+    ? state.prizeGold ?? 0 : 0
+  if (prizeLost) {
+    delete state.prizeGold
+    record(state, 'Lost ' + prizeLost + ' unbanked prize crowns with the ship.')
+    state.pendingNotices.push(state.notice)
+  }
   state.ship.hull = Math.min(state.ship.maxHull, Math.max(1, Math.ceil(ourHull)))
   if (outcome === 'surrendered') {
     if (ourHull <= 0 || theirHull <= 0 || theirHull > profile.hull) return false
@@ -1054,6 +1081,33 @@ function applyBuyerCommand(state: GameState, action: BuyerCommand): boolean {
 
 function applyDockCommand(state: GameState, action: Command): boolean {
   switch (action.type) {
+    case 'treatCrew': {
+      if (!state.ship.wounds) return false
+      delete state.ship.wounds
+      record(state, 'The harbor infirmary treated your crew. All hands are fit for duty.')
+      return true
+    }
+    case 'storeCargo':
+    case 'loadStores': {
+      const { port, good, quantity } = action
+      if (port !== state.port || !GOOD_IDS.includes(good) || !Number.isSafeInteger(quantity) || quantity <= 0) return false
+      const hold = state.cargo[good]
+      const warehouse = state.stores?.[port]
+      const stored = warehouse?.[good]
+      if (action.type === 'storeCargo') {
+        if (quantity > hold.quantity - stampedQuantity(state, good)) return false
+        const stores = state.stores ??= {}
+        const local = stores[port] ??= {}
+        const lot = local[good] ??= { quantity: 0, cost: 0 }
+        addCargo(lot, quantity, releaseCargo(hold, quantity))
+      } else {
+        if (!stored || quantity > stored.quantity || quantity > state.ship.hold - cargoUsed(state)) return false
+        addCargo(hold, quantity, releaseCargo(stored, quantity))
+        if (!stored.quantity) delete warehouse![good]
+      }
+      record(state, (action.type === 'storeCargo' ? 'Stored ' : 'Loaded ') + quantity + ' × ' + GOODS[good].name + ' at the ' + PORTS[port].name + ' warehouse.')
+      return true
+    }
     case 'prepareCommand': {
       if (state.port !== 'copperfall' || !['hire','coach','appoint','standDown'].includes(action.course)) return false
       const offer = officerOffer(state,action.course,action.sailor)
@@ -1359,9 +1413,18 @@ function validShip(value: unknown): value is Ship {
     integer(value.cannons, 1) &&
     value.cannons <= GUN_POSITIONS.length &&
     integer(value.crew, 1) &&
+    (value.wounds === undefined || (typeof value.wounds === 'number' && Number.isFinite(value.wounds) && value.wounds >= 0)) &&
     integer(value.veterans) &&
     value.veterans <= value.crew
   )
+}
+
+function validCargoLot(lot: unknown): lot is CargoLot {
+  if (!object(lot) || !integer(lot.quantity) || !integer(lot.cost) || (!lot.quantity && lot.cost !== 0)) return false
+  if (lot.basis === undefined) return true
+  const basis = lot.basis
+  return object(basis) && integer(basis.quantity, Math.max(1, lot.quantity)) && integer(basis.cost)
+    && remainingCargoCost({quantity: basis.quantity, cost: basis.cost}, lot.quantity) === lot.cost
 }
 
 function validSave(value: unknown): value is GameState {
@@ -1420,17 +1483,14 @@ function validSave(value: unknown): value is GameState {
   if (!validContacts(value.contacts, value.day)) return false
   if (!validExchange(value.exchange, value.day)) return false
   if (!validShip(value.ship) || !object(value.cargo) || !object(value.pricesSeen)) return false
+  if (value.prizeGold !== undefined && !integer(value.prizeGold)) return false
+  if (value.stores !== undefined && (!object(value.stores) || !Object.entries(value.stores).every(([port, goods]) =>
+    isPort(port) && object(goods) && Object.entries(goods).every(([good, lot]) => GOOD_IDS.includes(good as GoodId) && validCargoLot(lot))))) return false
   const cargo = value.cargo
   let quantity = 0
   for (const good of GOOD_IDS) {
     const lot = cargo[good]
-    if (!object(lot) || !integer(lot.quantity) || !integer(lot.cost) || (lot.quantity === 0 && lot.cost !== 0))
-      return false
-    if (lot.basis !== undefined) {
-      const basis = lot.basis
-      if (!object(basis) || !integer(basis.quantity, Math.max(1, lot.quantity)) || !integer(basis.cost)) return false
-      if (remainingCargoCost({ quantity: basis.quantity, cost: basis.cost }, lot.quantity) !== lot.cost) return false
-    }
+    if (!validCargoLot(lot)) return false
     quantity += lot.quantity
   }
   return (

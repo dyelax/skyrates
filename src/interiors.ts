@@ -24,6 +24,7 @@ import {
   PORTS,
   PORT_IDS,
   boardingStrength,
+  fullCrewStrength,
   commandReadiness,
   officerOffer,
   prizeManifest,
@@ -178,6 +179,25 @@ function buyerBook(state: GameState, ui: Controls) {
     <summary><b>Buyer orders</b> · ${status}<small>${safe(first.buyer)} · ${buyerTerms(first)}</small></summary>${tickets.join('')}</details>`
 }
 
+function warehouse(state: GameState, ui: Controls) {
+  const local = state.stores?.[state.port]
+  const free = state.ship.hold - cargoUsed(state)
+  const rows = GOOD_IDS.flatMap(good => {
+    const aboard = state.cargo[good].quantity - stampedQuantity(state, good)
+    const ashore = local?.[good]?.quantity ?? 0
+    if (!aboard && !ashore) return []
+    const move = (type: 'storeCargo' | 'loadStores', quantity: number) =>
+      ui.act({ type, port: state.port, good, quantity })
+    const load = Math.min(ashore, free)
+    return [`<li><div><h3>${GOODS[good].name}</h3><p>${aboard} available aboard · ${ashore} ashore</p></div>
+      <div class="sk-actions">${aboard ? ui.button('Store ' + aboard, () => move('storeCargo', aboard)) : ''}
+      ${ashore ? ui.button(load ? 'Load ' + load : 'Hold full', () => move('loadStores', load), { disabled: !load }) : ''}</div></li>`]
+  })
+  return `<details class="sk-fold sk-ledger-fold"><summary>Port warehouse</summary>
+    <p>Goods stored here stay at ${PORTS[state.port].name}. Stamped deliveries stay aboard.</p>
+    ${rows.length ? '<ul class="sk-offers">' + rows.join('') + '</ul>' : '<p>No loose cargo aboard or in this warehouse.</p>'}</details>`
+}
+
 function market(state: GameState, ui: Controls) {
   const { side } = ui.settings
   const used = cargoUsed(state)
@@ -224,7 +244,7 @@ function market(state: GameState, ui: Controls) {
     <button type="button" data-action="${changeSide('buy')}" aria-pressed="${side === 'buy'}">Buy</button>
     <button type="button" data-action="${changeSide('sell')}" aria-pressed="${side === 'sell'}">Sell</button></div></div>
     ${buyerBook(state, ui)}<details class="sk-fold"><summary>Seasonal market · ${seasonAt(state.day)}</summary>${marketOutlook(state.port,state.day)}</details><ul class="sk-goods">${rows || '<li>Your hold is empty.</li>'}</ul><p>Next exchange posting on day ${nextPosting(state.day)}.</p></article>
-    <aside class="sk-stack"><article class="sk-card"><h2>${city.institution}</h2><p>${city.order.need}</p>${ui.button('Visit ' + city.institution, () => ui.go('civic'), { secondary: true })}</article><details class="sk-fold sk-ledger-fold"><summary>Cargo manifest · ${used} / ${state.ship.hold}</summary>
+    <aside class="sk-stack">${warehouse(state, ui)}<article class="sk-card"><h2>${city.institution}</h2><p>${city.order.need}</p>${ui.button('Visit ' + city.institution, () => ui.go('civic'), { secondary: true })}</article><details class="sk-fold sk-ledger-fold"><summary>Cargo manifest · ${used} / ${state.ship.hold}</summary>
     ${
       lots.length
         ? `<ul class="sk-cargo">${lots
@@ -322,7 +342,8 @@ function shipyard(state: GameState, ui: Controls) {
       metric('Purse', coins(state.coins)) + metric('Hull', `${state.ship.hull} / ${state.ship.maxHull}`),
     ) +
     `<div class="sk-layout"><div class="sk-stack"><article class="sk-card"><div class="sk-card-head"><h2>Refit the schooner</h2></div>${offers(['hold', 'hull', 'guns', 'repair'])}</article>
-    <article class="sk-card"><div class="sk-card-head"><h2>Hire crew</h2></div>${offers(['crew', 'veteran'])}</article>${commandDesk(state,ui)}${mooredPrizes(state,ui)}</div>
+    <article class="sk-card"><div class="sk-card-head"><h2>Ship’s crew</h2></div><p>Crew health · ${Number(boardingStrength(state).toFixed(1))} / ${Number(fullCrewStrength(state).toFixed(1))}</p>
+    ${state.ship.wounds ? ui.button('Treat wounded crew · free', () => ui.act({type: 'treatCrew'})) : ''}${offers(['crew', 'veteran'])}</article>${commandDesk(state,ui)}${mooredPrizes(state,ui)}</div>
     <details class="sk-fold sk-ledger-fold"><summary>Ship’s register</summary>${details([
       ['Hull integrity', `${state.ship.hull} / ${state.ship.maxHull}`],
       ['Hold capacity', `${state.ship.hold} units`],
@@ -331,7 +352,7 @@ function shipyard(state: GameState, ui: Controls) {
       ['Crew aboard', state.ship.crew],
       ['Veterans', state.ship.veterans],
       ['Boarding strength', boardingStrength(state)],
-    ])}<p>Sunstep fits cargo racks. Copperfall forges armor and cannons. Both Copperfall and Meridian sign on veterans.</p><p class="sk-info">Holding the hulls alongside commits both crews. Steering clear stops the fighting. Experienced hands give your crew more fighting strength.</p></details><div class="sk-actions">${ui.button('Practice helm and gunnery', () => ui.act({type:'practiceDrill'}), {secondary:true})}</div></div>`
+    ])}<p>Sunstep fits cargo racks. Copperfall forges armor and cannons. Both Copperfall and Meridian sign on veterans.</p><p class="sk-info">Match their heading on either rail until the boarding lines hold. Once the crews cross, both vessels are committed. Experienced hands give your crew more fighting strength.</p></details><div class="sk-actions">${ui.button('Practice helm and gunnery', () => ui.act({type:'practiceDrill'}), {secondary:true})}</div></div>`
   )
 }
 
@@ -635,7 +656,7 @@ function voyage(state: GameState, ui: Controls) {
     const canPayCash = state.coins >= toll.crowns
     title = 'A toll on the skyway'
     line = toll.crowns === 0 ? '“Nothing to levy. On your way, Captain.”' : `“${toll.crowns} ${toll.crowns === 1 ? 'crown' : 'crowns'} for passage, Captain.”`
-    copy = `Lookout sights the <strong>${foe.name}</strong> with ${armamentLabel(foe.cannons)}, ${foe.hull} hull and ${crew} (strength ${foe.crew}). Your crew has ${Number(boardingStrength(state).toFixed(2))} fighting strength. While the hulls touch, both crews tire. If theirs yields with both ships afloat, you can take terms. A few crates can break free from a wreck. Fly through them before they fall below the clouds.`
+    copy = `Lookout sights the <strong>${foe.name}</strong> with ${armamentLabel(foe.cannons)}, ${foe.hull} hull and ${crew} (strength ${foe.crew}). Your crew has ${Number(boardingStrength(state).toFixed(2))} fighting strength. Stay alongside until the grapples hold. Once fast, the crews fight until one yields. A few crates can break free from a wreck. Fly through them before they fall below the clouds.`
     terms = `<details class="sk-fold"><summary>Toll and surrender terms</summary><p>They count ${state.coins} crowns in your purse and ${toll.cargoValue} in cargo, worth ${toll.exposedValue} together. ${toll.rate !== null && toll.crowns > 0 ? 'Their rate is ' + toll.rate + '%, settled in whole crowns. ' : ''}${canPayCargo ? 'They accept ' + cargoTerms + '. ' : ''}If defeated, you surrender ${cargoTerms}. Commission papers and bonded mail stay aboard.</p></details>`
     terms += `<p><b>Prize command.</b> ${commandReadiness(state)}</p>
       <details class="sk-fold"><summary>Enemy skipper and cargo</summary><p>${skipper.motive}

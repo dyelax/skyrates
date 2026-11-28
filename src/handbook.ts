@@ -31,7 +31,7 @@ export function openHandbook(state: GameState) {
     ],
     [
       'How do I fight and board?',
-      'Visit Vale or a shipyard for an optional Harbor Watch exercise with chalk rounds. Watch the cutter signal, steer toward the buoy, turn your port gun toward the other ship and fire. The first impact costs hull. A square bow into a rail hurts that rail more. Both crews fight while touching and keep their remaining strength when apart. Steer clear or push off. An enemy with an exhausted crew and an intact hull yields. Replay the drill at the yard.',
+      'Visit Vale or a shipyard for an optional Harbor Watch exercise with chalk rounds. Watch the cutter signal, steer toward the buoy, turn your port gun toward the other ship and fire. The first impact costs hull. A square bow into a rail hurts that rail more. In live combat, stay alongside on matching or opposite headings until the boarding lines hold. Both ships then stop while the crews fight. Boarding preserves more of the purse. Bank prize crowns by docking, store goods at the market, and treat wounded crew at any shipyard. Replay the drill at the yard.',
     ],
     [
       'What changes as people hear of me?',
