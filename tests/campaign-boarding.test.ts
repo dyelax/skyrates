@@ -101,6 +101,10 @@ test('a real pursuit aligns, locks, survives a page reload and pins both hulls u
     npc.ship.y,
     npc.ship.heading,
   ]
+  const invalidCommand = { type: 'resolveBattle', id, result: 'escaped', hull: battle.player.hull } as const
+  assert.equal(act(state, invalidCommand), state)
+  const untied = { ...battle, boarding: { progress: 0, locked: false } }
+  assert.equal(checkpointFlight(state, leg.id, flight, untied), state)
   const at = positions(),
     distance = flight.distance,
     strength = battle.enemyCrew
@@ -162,7 +166,7 @@ test('wreck and boarding salvage the same purse once at half and full value', ()
     }
     const settled = reload(act(ready, settle))
     assert.equal(settled.coins, start.coins)
-    assert.equal((settled as GameState & { prizeGold?: number }).prizeGold, boarded ? 18 : 9)
+    assert.equal(settled.prizeGold, boarded ? 18 : 9)
     assert.equal(act(settled, settle), settled)
   }
 })

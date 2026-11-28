@@ -139,12 +139,15 @@ test('a spare captain or either qualified first mate delivers the surviving ship
     s=reload(finish(s,'boarded'))
     assert.equal(s.voyage?.phase,'prize')
     assert.equal(s.voyage.prize?.hull,21.25)
-    const before=s.coins
+    const before=s.coins, carriedPurse=s.prizeGold!
+    assert.ok(carriedPurse > 0)
     const command={type:'commissionPrize',commander,id} as const
     s=reload(settleThenFlyToPort(s,command))
     assert.equal(s.voyage,null)
     assert.equal(s.port,'sunstep')
-    assert.equal(s.coins,before)
+    assert.equal(s.coins,before + carriedPurse)
+    assert.equal(s.prizeGold,undefined)
+    assert.equal(s.standing?.pirates,-2)
     assert.equal(s.ship.crew,crew)
     assert.equal(s.command.hired,false)
     assert.equal(qualifiedMate(s),undefined)
@@ -236,9 +239,12 @@ test('new and returning captains can spend three separately earned perks; old sp
     seen.add(choice)
     assert.equal(act(answer,offer),answer)
     assert.deepEqual(act(reload(s),offer),answer)
-    if (choice==='accepted')
-      assert.equal(settleThenFlyToPort(answer,{type:'commissionPrize',id,commander:'skipper'}).command.prizes[0].commander,'skipper')
-    else {
+    if (choice==='accepted') {
+      const signed=settleThenFlyToPort(answer,{type:'commissionPrize',id,commander:'skipper'})
+      assert.equal(signed.command.prizes[0].commander,'skipper')
+      assert.equal(signed.standing?.pirates,-2)
+      assert.equal(signed.politicalDeeds?.[0]?.kind,'defection')
+    } else {
       assert.equal(settleThenFlyToPort(answer,{type:'commissionPrize',id,commander:'skipper'}),answer)
       assert.equal(settleThenFlyToPort(answer,{type:'commissionPrize',id,commander:'hired'}).command.prizes[0].commander,'hired')
     }

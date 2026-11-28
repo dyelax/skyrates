@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildOpponent, buildShip, STILL_AIR } from '../src/battle-model'
 import type { BattleSnapshot } from '../src/battle-state'
+import { shipIdentity } from '../src/world-factions'
 import { act, checkpointBattle, initialState, loadGame, prizeManifest, raiderToll } from '../src/model'
 import { collectCargo, dropCount, fallingPoint, launchCargo, recovered, validSalvage } from '../src/salvage'
 
@@ -78,7 +79,12 @@ test('terminal save resumes the same wreck and awards only the collected part, o
   const resolve = { type: 'resolveBattle' as const, id, result: 'enemyWreck' as const, hull: 100 }
   const completed = settleThenFlyToPort(loaded, resolve)
   assert.equal(completed.voyage, null)
-  assert.equal(completed.coins, state.coins + 25)
+  const flight = state.voyage!.flight!
+  const target = flight.traffic.find(actor => actor.id === state.voyage!.hailed)!
+  const recoveredPurse = Math.floor(shipIdentity(target, flight).gold / 2)
+  assert.ok(recoveredPurse > 0)
+  assert.equal(completed.coins, state.coins + recoveredPurse)
+  assert.equal(completed.prizeGold, undefined)
   assert.equal(completed.cargo[manifest.good].quantity, state.cargo[manifest.good].quantity + 1)
   assert(completed.log.some((e) => e.text.includes('Recovered 1 of ' + dropCount(manifest))))
   assert.equal(settleThenFlyToPort(completed, resolve), completed)
