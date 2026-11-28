@@ -64,7 +64,7 @@
 @media (max-width: 600px) {
   #app .flight-world:has(.flight-combat-status:not([hidden])) .flight-minimap {
     top: auto;
-    bottom: calc(max(145px, env(safe-area-inset-bottom) + 130px) + var(--notice-space, 0px));
+    bottom: calc(max(184px, env(safe-area-inset-bottom) + 170px) + var(--notice-space, 0px));
   }
 }
 

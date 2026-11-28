@@ -536,7 +536,8 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
         action('skip-salvage', 'Finish salvage') +
         `</div><small>${free} spaces free · Can stow ${canStow}/${offered} crowns of prize cargo.</small>`
     }
-    if (battle && !battle.terminal && (chase || battle.boarding?.locked || distance(battle.player,battle.enemy) < 150)) {
+    const nearbyWreck = flight.wrecks?.find(w => wreckRemaining(flight,w)>0 && w.crates.some(c=>!c.taken))
+    if (battle && !battle.terminal && (chase || battle.boarding?.locked || battle.boarding?.progress || (!nearbyWreck && distance(battle.player,battle.enemy) < 150))) {
       const progress = Math.round((battle.boarding?.progress ?? 0) * 100)
       message = battle.boarding?.locked
         ? `<strong>Boarding · rails locked</strong><div>Your crew ${battle.playerCrew.toFixed(1)} · Their crew ${battle.enemyCrew.toFixed(1)}</div>`
@@ -544,11 +545,10 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
           '<progress class="flight-boarding-progress" aria-label="Boarding lock" max="100" value="' + progress + '"></progress>' +
           '<small>Hold either rail alongside. Board for the full purse, sink for half.</small>'
     }
-    const nearbyWreck = flight.wrecks?.find(w => wreckRemaining(flight,w)>0 && w.crates.some(c=>!c.taken))
     if (nearbyWreck && !battle?.boarding?.locked) {
       const seconds=Math.ceil(wreckRemaining(flight,nearbyWreck))
       const hold=currentWreckLoad(flight,holdBudget,battle?.salvage ? recovered(battle.salvage) : 0)
-      message += `<div><strong>${escapeText(nearbyWreck.name)} wreck · ${seconds}s</strong><small> Fly through floating cargo · ${hold.free} spaces free${nearbyWreck.crates[0].taken ? '' : ' · chest '+nearbyWreck.quote+' cr'}</small></div>`
+      message += `<div><strong>${escapeText(nearbyWreck.name)} wreck · ${seconds}s</strong><br><small>Fly through floating cargo · ${hold.free} ${hold.free===1 ? 'space' : 'spaces'} free${nearbyWreck.crates[0].taken ? '' : ' · chest '+nearbyWreck.quote+' cr'}</small></div>`
     }
     if (message !== lastNotice) {
       lastNotice = message
