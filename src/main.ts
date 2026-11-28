@@ -186,6 +186,9 @@ function render() {
           })
         }
       },
+      onAid: contact => {
+        if (!sky.inert && state.voyage) dispatch({type:'aidShip',id:state.voyage.id,contact})
+      },
       onAttack: contact => {
         if (!sky.inert && state.voyage) dispatch({ type: 'attackMerchant', id: state.voyage.id, contact })
       },

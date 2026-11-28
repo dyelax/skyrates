@@ -1,4 +1,5 @@
-import { WORLD_PORTS } from './world-flight'
+import { factionName, homeRiskBand } from './world-factions'
+import { WORLD_PORTS, patrolStation } from './world-flight'
 import { artwork } from './artwork'
 import { armamentLabel } from './battle-model'
 import { seasonalPosting } from './seasonal-trade'
@@ -395,6 +396,9 @@ function logbook(state: GameState, ui: Controls) {
     ${journal.length ? `<ol class="sk-journal">${journal.map((entry) => `<li><span class="sk-date">Day ${entry.day}</span><span>${safe(entry.text)}</span></li>`).join('')}</ol>` : '<p class="sk-empty">Your first voyage awaits.</p>'}</article>
     <aside class="sk-stack"><article class="sk-card"><div class="sk-card-head"><h2>Reputation</h2><span class="sk-tag">${state.notoriety} renown</span></div><h3>${safe(prestigeTitle(state))}</h3>
     <p class="sk-info">${state.tender === 'helped' ? 'The tender skipper remembers your tow. At Copperfall, that friendship opens a freight contract.' : state.tender === 'passed' ? 'You left the stranded tender to hail another ship. Its skipper remembers the sail on the horizon.' : 'Word of your deeds travels with dock crews and freight skippers.'}</p></article>
+    <article class="sk-card"><h2>Faction standing</h2>
+    <ul>${([...PORT_IDS,'pirates'] as const).map(id=>'<li>'+factionName(id)+' · '+(state.standing?.[id]??0)+'</li>').join('')}</ul>
+    <p>Sunstep and Glasshouse are allies. Copperfall and Meridian are rivals. Pirate flotillas prey on all four. At −3 standing, armed ships of that flag will challenge you.</p></article>
     ${prizeRegister}<article class="sk-card"><div class="sk-card-head"><h2>Captain abilities</h2></div>${abilities}</article>
     <article class="sk-card"><h2>Wayfarer crew</h2>${state.command.aboard.map(hand => '<p>' + handRecord(hand) + '</p>').join('') || '<p>No named hands remain on the Wayfarer watch bill.</p>'}</article>
     <article class="sk-card"><div class="sk-card-head"><h2>The Skyway Beacon</h2></div><p>${missionNote(state)}</p></article><article class="sk-card"><h2>Your first watch</h2>${ui.button('Open captain’s handbook', () => openHandbook(state))} ${ui.button('Conversation voices', () => openVoiceSettings(), { secondary: true })} ${ui.button('Replay opening cinematic', () => openPrologue(), { secondary: true })}</article></aside></div>`
@@ -598,7 +602,9 @@ function authority(state: GameState, ui: Controls) {
 }
 
 function routeLookout(state: GameState,dest:PortId): string {
-  const forecast = raiderForecast(state)
+  const seed=(state.pirateSeed^Math.imul(state.voyageCount+1,0x9e3779b1))>>>0
+  const band=homeRiskBand(patrolStation(state.port,dest,seed))
+  const forecast = raiderForecast(state,band)
   const { exposedValue, cargoValue, low, high } = forecast
   const manifest = `Carried wealth ${exposedValue} crowns · ${state.coins} in your purse + ${cargoValue} in appraised trade cargo.`
   if (state.voyageCount === 0 && state.port === 'sunstep') {
@@ -609,7 +615,7 @@ function routeLookout(state: GameState,dest:PortId): string {
   if (hasCaptainPerk(state,'readRoom')) {
     const traffic=laneTraffic(state,state.port,dest,state.day,leg)
     if (traffic==='raiders') {
-      const profile = rollPirate(state.pirateSeed,leg,exposedValue)
+      const profile = rollPirate(state.pirateSeed,leg,exposedValue,band)
       const contactId = Math.max(leg,(state.lastEncounterId ?? 0)+1)
       const cargo = prizeManifest(state,profile.opponent,contactId)
       const skipper = skipperTerms(state,contactId)

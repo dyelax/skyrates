@@ -1,3 +1,5 @@
+import { shipIdentity, factionName, trafficArmament } from './world-factions'
+import { nearbyRescue } from './world-skirmishes'
 import { mountFlightMinimap } from './world-flight-minimap'
 import { bearingPosition, combatLabelPosition, type MapBounds } from './world-flight-marker-layout'
 import { GOODS, PORTS, PORT_IDS, type PortId } from './data'
@@ -51,6 +53,7 @@ interface Options {
   state: GameState
   onCheckpoint: (flight: WorldFlight, battle?: BattleSnapshot) => void
   onAttack: (id: string) => void
+  onAid: (id: string) => void
   onDemandChoice: (choice: 'crowns' | 'cargo' | 'refuse' | 'leave' | 'attack') => void
   onBerthCheckpoint: (flight: WorldFlight) => void
   onWaypoint: (port: PortId) => void
@@ -131,7 +134,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       <div class="flight-top-actions"><button data-op="chart" title="Sky chart" aria-label="Sky chart">${icon('map')}</button><button data-op="log" title="Captain’s log" aria-label="Captain’s log">${icon('book-open')}</button><button data-op="pause" title="Pause flight (P)" aria-label="Pause flight" aria-pressed="false"><span class="flight-pause-glyph">Ⅱ</span></button></div></div>
     <div class="flight-bearing" data-f="air"></div><div class="flight-actions"><div class="flight-helm"><button data-turn="-1" aria-keyshortcuts="A ArrowLeft" aria-label="Steer to port">↶</button><button data-op="course" aria-keyshortcuts="C" aria-pressed="false">${icon('compass')}<span>Hold course</span></button><button data-turn="1" aria-keyshortcuts="D ArrowRight" aria-label="Steer to starboard">↷</button></div>
       <div class="flight-throttle"><button data-op="slower" aria-keyshortcuts="S ArrowDown" aria-label="Reduce throttle">−</button><div><strong data-f="throttle"></strong><span data-f="speed"></span></div><button data-op="faster" aria-keyshortcuts="W ArrowUp" aria-label="Increase throttle">+</button></div></div>
-    <div class="flight-context"><button data-op="dock"></button><button data-op="hail"></button><button data-op="provoke"></button><button data-op="cast">${icon('sailboat')} Cast off</button><span data-f="locked" hidden></span></div>
+    <div class="flight-context"><button data-op="dock"></button><button data-op="hail"></button><button data-op="aid"></button><button data-op="provoke"></button><button data-op="cast">${icon('sailboat')} Cast off</button><span data-f="locked" hidden></span></div>
     <div class="flight-port-battery" hidden></div><div class="flight-combat-status" aria-live="polite" hidden></div>
     <div class="flight-paused" hidden><strong>Flight paused</strong><p>A / D steers. W / S sets throttle. C holds a course. F docks or hails. M toggles the mini-map.</p><button data-op="sound" aria-label="Flight sound" aria-pressed="false"></button><button data-op="fullscreen" hidden>Full screen</button><button data-op="resume">Resume</button></div>`
   host.replaceChildren(root)
@@ -372,12 +375,17 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       for (const actor of flight.traffic) {
         const d = distance(flight.player, actor.ship)
         if (d > 480 || actor.id === battle?.worldActor) continue
-        const text = actor.name + ' · ' + distanceLabel(d)
+        const card = shipIdentity(actor,flight)
+        const role = flight.skirmish?.defender===actor.id ? ' · Under fire' : flight.skirmish?.attacker===actor.id ? ' · Attacking' : ''
+        const fit=(actor.wounds??0)>0 ? trafficArmament(flight,actor) : undefined
+        const details='Lv '+card.level+' · '+card.gold+' cr'+(fit?' · '+Math.max(0,Math.ceil(fit.hull-actor.wounds!))+'/'+fit.hull+' hull':'')
+        const flag = factionName(card.faction)
+        const text = actor.name + ' · ' + flag + ' · ' + details + role + ' · ' + distanceLabel(d)
         mark(
           'ship-' + actor.id,
           text,
           () => offset(actor.ship, -29),
-          icon(actor.kind === 'raider' ? 'flag' : 'sailboat') + '<span>' + escapeText(actor.name) + '</span>',
+          icon(actor.kind === 'raider' ? 'flag' : 'sailboat') + '<span>' + escapeText(actor.name) + role + '<small>' + flag + ' · ' + details + '</small></span>',
           'traffic ' + actor.kind,
           () => {
             if (nearbyHail(flight, true)?.id === actor.id) hail(actor.id)
@@ -386,7 +394,9 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
         )
       }
       if (battle) {
-        const name = flight.traffic.find((t) => t.id === battle?.worldActor)?.name ?? 'Opponent'
+        const actor=flight.traffic.find(t=>t.id===battle?.worldActor)
+        const identity=actor && shipIdentity(actor,flight)
+        const name=identity && actor ? actor.name+' · Lv '+identity.level+' · '+identity.gold+' cr' : 'Opponent'
         const combatAnchor = (enemy: boolean) =>
           combatLabelPosition(sky.project(flight.player), sky.project(battle?.enemy ?? flight.player), enemy)
         mark(
@@ -557,7 +567,10 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       button('hail').hidden = true
     }
     const merchant = state.voyage?.phase === 'underway' && nearbyAttackableMerchant(flight)
-    button('provoke').hidden = !merchant
+    const aid=state.voyage?.phase==='underway' && nearbyRescue(flight)
+    button('aid').hidden=!aid
+    if (aid) button('aid').textContent='Defend '+aid.victim.name
+    button('provoke').hidden = !merchant || !!aid
     if (merchant) button('provoke').textContent = 'Attack ' + merchant.name
     const fullscreen = button('fullscreen')
     fullscreen.hidden = !document.fullscreenEnabled
@@ -630,6 +643,14 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       return
     }
     beginAmbience()
+    if (op==='aid') {
+      const aid=nearbyRescue(flight)
+      if (aid && !paused && state.voyage?.phase==='underway') {
+        checkpoint()
+        options.onAid(aid.foe.id)
+      }
+      return
+    }
     if (op === 'provoke') {
       const merchant = nearbyAttackableMerchant(flight)
       if (merchant && !paused && state.voyage?.phase === 'underway') {

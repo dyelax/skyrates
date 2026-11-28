@@ -1,5 +1,6 @@
 import { PORT_IDS, type PortId } from './data'
 import { islandNoise, skyIsletsNear } from './world-islets'
+import { homeRiskBand } from './world-factions'
 import { WORLD_PORTS } from './world-coordinates'
 import type { WorldFlight, WorldTraffic, WorldPose } from './world-flight'
 import type { Point } from './battle-model'
@@ -89,6 +90,7 @@ export function refreshLocalTraffic(f: WorldFlight) {
   f.traffic = f.traffic.filter(
     (a) =>
       !a.local ||
+      f.skirmish?.attacker===a.id || f.skirmish?.defender===a.id || f.playerTarget===a.id ||
       a.behavior !== 'sailing' ||
       Math.hypot(a.ship.x - f.player.x, a.ship.y - f.player.y) < LEAVE_RANGE,
   )
@@ -98,6 +100,12 @@ export function refreshLocalTraffic(f: WorldFlight) {
     const position = localPose(run, clock)
     if (Math.hypot(position.x - f.player.x, position.y - f.player.y) > ASCENT_RANGE) return
     const ship = resident(id, region, seed, run, clock)
+    if (id.startsWith('patrol:')) {
+      ship.kind='raider'
+      ship.name='Black pennant '+names[Math.floor(islandNoise(seed,47)*names.length)]
+      ship.disposition=f.safe?'passing':'hostile'
+    }
+    if (id.startsWith('harbor:') && id.endsWith(':1')) ship.name += ' Watch'
     const contactIndex = f.contactId ? f.traffic.findIndex((a) => a.id === f.contactId) : -1
     if (contactIndex < 0) f.traffic.push(ship)
     else f.traffic.splice(contactIndex, 0, ship)
@@ -111,7 +119,7 @@ export function refreshLocalTraffic(f: WorldFlight) {
     const shuttle = islandNoise(isle.seed, 62) < 0.37
     const rx = shuttle ? major + 175 : major,
       ry = isle.radius + 39 + islandNoise(isle.seed, 64) * 32
-    admit('local:' + isle.id.slice(6), isle.region, isle.seed, {
+    const run:LocalRun = {
       kind: shuttle ? 'shuttle' : 'circuit',
       center: { x: isle.x, y: isle.y },
       major: rx,
@@ -122,7 +130,12 @@ export function refreshLocalTraffic(f: WorldFlight) {
         ((islandNoise(isle.seed, 67) < 0.5 ? -1 : 1) * TAU * (rx + ry)) /
         2 /
         (19 + 14 * islandNoise(isle.seed, 68)),
-    })
+    }
+    admit('local:' + isle.id.slice(6), isle.region, isle.seed, run)
+    const band=homeRiskBand(run.center)
+    if (band>0 && islandNoise(isle.seed,75) < 0.025+band*0.026) {
+      admit('patrol:'+isle.id.slice(6),isle.region,isle.seed,{...run,phase:run.phase+1.2,period:run.period*1.08})
+    }
   }
   for (const [i, port] of PORT_IDS.entries()) {
     const p = WORLD_PORTS[port],
@@ -143,5 +156,5 @@ export function refreshLocalTraffic(f: WorldFlight) {
   }
 }
 export function persistentTrafficId(id: string) {
-  return /^lane-\d+$|^local:-?\d+:-?\d+$|^harbor:(sunstep|glasshouse|copperfall|meridian):[01]$/.test(id)
+  return /^lane-\d+$|^(local|patrol):-?\d+:-?\d+$|^harbor:(sunstep|glasshouse|copperfall|meridian):[01]$/.test(id)
 }

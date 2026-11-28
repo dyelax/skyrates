@@ -1,9 +1,10 @@
+import { npcOpponent, worldPoliticsTick } from './world-skirmishes'
 import harborCoasts from './harbor-coasts.json'
 import { PORT_IDS, type PortId } from './data'
 import { wrapAngle, type Point } from './battle-model'
 import type { WeatherReport } from './weather'
 
-import type { PoliticalStanding, Skirmish } from './world-factions'
+import { civicFit, stampShip, validStanding, type PoliticalStanding, type Skirmish } from './world-factions'
 import type { RaiderProfile } from './raiders'
 import { WORLD_PORTS } from './world-coordinates'
 import { clearIslets, isletCourse } from './world-islets'
@@ -159,6 +160,7 @@ export interface WorldDeparture {
   encounter: ContactKind
   load?: number
   safe?: boolean
+  standing?: PoliticalStanding
   previous?: WorldFlight
 }
 
@@ -284,6 +286,12 @@ function trafficFor(seed: number): WorldTraffic[] {
   })
 }
 
+export function patrolStation(origin:PortId,destination:PortId,seed:number):Point {
+  const from=WORLD_PORTS[origin], to=WORLD_PORTS[destination]
+  const angle=bearing(from,to), along=0.36+hash(seed,81)*0.11, crossing=(hash(seed,34)-0.5)*35
+  return {x:from.x+(to.x-from.x)*along-Math.sin(angle)*crossing,y:from.y+(to.y-from.y)*along+Math.cos(angle)*crossing}
+}
+
 export function initWorldFlight(input: WorldDeparture): WorldFlight {
   const { origin, destination, encounter } = input,
     seed = input.seed >>> 0
@@ -307,12 +315,7 @@ export function initWorldFlight(input: WorldDeparture): WorldFlight {
     n.disposition = n.kind === 'raider' && !safe && !spentIds.includes(n.id) ? 'hostile' : 'passing'
   const contactId = encounter === 'none' || tied || safe ? null : encounter + '-' + seed
   if (contactId) {
-    const along = 0.36 + hash(seed, 81) * 0.11,
-      crossing = (hash(seed, 34) - 0.5) * 35
-    const mooring = {
-      x: from.x + (to.x - from.x) * along - Math.sin(a) * crossing,
-      y: from.y + (to.y - from.y) * along + Math.cos(a) * crossing,
-    }
+    const mooring = patrolStation(origin,destination,seed)
     const tender = encounter === 'tender'
     traffic.push({
       id: contactId,
@@ -355,8 +358,11 @@ export function initWorldFlight(input: WorldDeparture): WorldFlight {
     safe,
     spentIds,
     player,
+    ...(input.standing ? {standing:{...input.standing}} : {}),
+    ...(input.previous?.quietUntil ? {quietUntil:input.previous.quietUntil} : {}),
   }
   refreshLocalTraffic(flight)
+  for (const a of flight.traffic) stampShip(flight,a)
   return flight
 }
 
@@ -365,6 +371,7 @@ function advanceTraffic(f: WorldFlight, actor: WorldTraffic) {
   const orbit = f.elapsed * 0.15 + (f.seed % 17)
   let goal: Point
   const gap = dist(s, f.player)
+  const rival = npcOpponent(f,actor)
   const engaged = actor.behavior === 'pursuing' || actor.behavior === 'evading'
   if (engaged) {
     actor.clearSeconds = gap > WORLD_BREAKOFF_RADIUS ? actor.clearSeconds + WORLD_STEP : 0
@@ -375,12 +382,17 @@ function advanceTraffic(f: WorldFlight, actor: WorldTraffic) {
     clearLand(s)
     return
   }
-  if (actor.disposition === 'hostile' && !engaged && !f.safe && !f.spentIds.includes(actor.id)) {
+  if (!rival && actor.disposition === 'hostile' && !engaged && !f.safe && !f.spentIds.includes(actor.id)) {
     if (gap < WORLD_NOTICE_RADIUS) actor.behavior = 'watching'
     else if (gap > WORLD_NOTICE_RADIUS + 80) actor.behavior = 'sailing'
   }
   let throttle: Throttle = 2
-  if (actor.behavior === 'pursuing' || actor.behavior === 'watching') {
+  if (rival && !engaged) {
+    const victim = f.skirmish?.defender===actor.id
+    const between = bearing(rival.ship,s)
+    goal = victim ? {x:s.x+350*Math.cos(between),y:s.y+350*Math.sin(between)} : rival.ship
+    throttle = victim ? 2 : 3
+  } else if (actor.behavior === 'pursuing' || actor.behavior === 'watching') {
     goal = { x: f.player.x + f.player.vx * 0.75, y: f.player.y + f.player.vy * 0.75 }
     throttle = actor.behavior === 'watching' && gap < 190 ? 1 : 3
   } else if (actor.behavior === 'evading') {
@@ -445,7 +457,10 @@ export function stepWorldFlight(
     f.distance += Math.hypot(f.player.x - x, f.player.y - y)
     f.departed ||= dist(f.player, WORLD_PORTS[f.origin]) > 150
     f.cooldown = Math.max(0, f.cooldown - WORLD_STEP)
-    if (Math.round(f.elapsed / WORLD_STEP) % 60 === 1) refreshLocalTraffic(f)
+    if (Math.round(f.elapsed / WORLD_STEP) % 60 === 1) {
+      refreshLocalTraffic(f)
+      worldPoliticsTick(f)
+    }
     for (const actor of f.traffic) if (actor.id !== locked) advanceTraffic(f, actor)
     if (afterStep?.(WORLD_STEP) === false) {
       f.remainder = 0
@@ -591,18 +606,19 @@ export function nearestTraffic(f: WorldFlight, radius = 180) {
   return nearest
 }
 function hailKind(f: WorldFlight, actor: WorldTraffic, manual: boolean) {
-  if (f.spentIds.includes(actor.id) || ['pursuing', 'evading', 'struck'].includes(actor.behavior)) return
+  if (npcOpponent(f,actor) || f.spentIds.includes(actor.id) || ['pursuing', 'evading', 'struck'].includes(actor.behavior)) return
   const gap = dist(f.player, actor.ship)
   if (f.contactId === actor.id && gap <= (manual ? 165 : WORLD_HAIL_RADIUS))
     return f.encounter === 'tender' ? 'tender' : 'raiders'
   if (actor.kind === 'raider' && actor.disposition === 'hostile' && !f.safe && gap <= (manual ? 165 : 63))
     return 'raiders'
+  if (actor.kind==='merchant' && actor.disposition==='hostile' && !f.safe && gap<=(manual ? 165 : 110)) return 'warden'
   if (manual && actor.kind === 'merchant' && gap <= 165) return 'merchant'
 }
 export function nearbyHail(
   f: WorldFlight,
   manual = false,
-): { id: string; kind: 'tender' | 'raiders' | 'merchant' } | undefined {
+): { id: string; kind: 'tender' | 'raiders' | 'merchant' | 'warden' } | undefined {
   if (f.cooldown > 0) return
   let nearest = Infinity,
     found: ReturnType<typeof nearbyHail>
@@ -680,7 +696,7 @@ export function nearbyAttackableMerchant(f: WorldFlight, id?: string) {
   if (f.safe) return
   return f.traffic
     .filter(
-      (n) => n.kind === 'merchant' && !n.raided && (!id || n.id === id) && dist(n.ship, f.player) <= 185,
+      (n) => n.kind === 'merchant' && n.disposition !== 'hostile' && !npcOpponent(f,n) && n.behavior!=='struck' && !f.spentIds.includes(n.id) && !n.raided && (!id || n.id === id) && dist(n.ship, f.player) <= 185,
     )
     .sort((a, b) => dist(f.player, a.ship) - dist(f.player, b.ship))[0]
 }
@@ -688,8 +704,9 @@ export function provokeWorldMerchant(f: WorldFlight, id: string) {
   const actor = nearbyAttackableMerchant(f, id)
   if (!actor) return
   actor.raided = true
+  f.playerTarget=id
   // Escorted packet hulls turn a rail outwards; unarmed bulk traders run.
-  const defending = actor.id === 'lane-1' || actor.id === 'lane-3'
+  const defending = civicFit(f,actor).cannons>0
   actor.behavior = defending ? 'pursuing' : 'evading'
   actor.disposition = defending ? 'hostile' : 'passing'
   actor.clearSeconds = 0
@@ -701,6 +718,8 @@ export function retireWorldContact(f: WorldFlight, id: string) {
   const index = f.traffic.findIndex((n) => n.id === id)
   if (index < 0) return false
   f.traffic.splice(index, 1)
+  if (f.playerTarget===id) delete f.playerTarget
+  if (f.skirmish?.attacker===id || f.skirmish?.defender===id) delete f.skirmish
   if (!f.spentIds.includes(id)) f.spentIds.push(id)
   if (f.contactId === id) f.contactId = null
   return true
@@ -775,10 +794,15 @@ function validTraffic(v: unknown) {
     v.clearSeconds >= 0 &&
     v.clearSeconds < 4 + WORLD_STEP &&
     typeof v.raided === 'boolean' &&
+    (v.registry === undefined || portId(v.registry)) &&
+    (v.riskBand === undefined || Number.isInteger(v.riskBand) && finite(v.riskBand) && v.riskBand >= 0 && v.riskBand <= 4) &&
+    (v.purse === undefined || Number.isSafeInteger(v.purse) && finite(v.purse) && v.purse >= 0) &&
+    (v.wounds === undefined || finite(v.wounds) && v.wounds >= 0) &&
+    (v.raiderClass === undefined || ['scout','cutter','corsair'].includes(String(v.raiderClass))) &&
     (v.local === undefined ||
       (record(v.local) &&
         persistentTrafficId(v.id) &&
-        v.kind === 'merchant' &&
+        (v.kind === 'merchant' || v.kind === 'raider') &&
         ['circuit', 'shuttle', 'harbor'].includes(String(v.local.kind)) &&
         point(v.local.center) &&
         finite(v.local.major) &&
@@ -808,6 +832,8 @@ export function validWorldFlight(v: unknown): v is WorldFlight {
   if (
     !record(v) ||
     v.version !== 1 ||
+    !validStanding(v.standing) ||
+    (v.quietUntil !== undefined && (!finite(v.quietUntil) || v.quietUntil<0)) ||
     !portId(v.origin) ||
     !portId(v.destination) ||
     !finite(v.seed) ||
@@ -843,6 +869,10 @@ export function validWorldFlight(v: unknown): v is WorldFlight {
   const ids = new Set(v.traffic.map((n) => n.id))
   return (
     ids.size === v.traffic.length &&
+    (v.playerTarget===undefined || typeof v.playerTarget==='string' && ids.has(v.playerTarget)) &&
+    (v.skirmish===undefined || record(v.skirmish) && ids.has(v.skirmish.attacker) && ids.has(v.skirmish.defender) &&
+      v.skirmish.attacker!==v.skirmish.defender && finite(v.skirmish.age) && v.skirmish.age>=0 &&
+      finite(v.skirmish.volleys) && v.skirmish.volleys>=0 && (v.skirmish.firedAt===undefined || finite(v.skirmish.firedAt) && v.skirmish.firedAt>=0 && v.skirmish.firedAt<=v.elapsed)) &&
     new Set(v.spentIds).size === v.spentIds.length &&
     v.spentIds.every((id) => persistentTrafficId(id) || /^(raiders|tender)-[0-9]+$/.test(id)) &&
     (v.contactId === null ||

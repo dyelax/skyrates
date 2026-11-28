@@ -460,3 +460,10 @@
   margin: .3rem auto;
   accent-color: #dfb675;
 }
+
+.flight-world .flight-mark.traffic small {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  color: #f3dab1;
+}

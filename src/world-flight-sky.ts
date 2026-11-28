@@ -1,3 +1,4 @@
+import { drawNpcCrossfire } from './world-crossfire-art'
 import { PortPreview } from './world-flight-port-preview'
 import { drawSkyIslets } from './world-islet-art'
 import { BANK_STEP, MAX_POSE, POSE_WIDTH, drawBankedHull } from './battle-rig'
@@ -448,6 +449,7 @@ export class WorldFlightSky {
       reduced,
       (...args) => this.drawShip(...args),
     )
+    if (flight.skirmish) drawNpcCrossfire(c,flight,p=>this.project(p),this.scale,reduced)
     if (battle) this.projectiles(battle, dt, reduced)
     if (weather === 'squall' || weather === 'rain') this.cloudLayer(1.12, 520, flight, reduced, true)
   }

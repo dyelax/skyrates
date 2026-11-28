@@ -1,4 +1,4 @@
-import { MERCHANT_SHIPS, merchantShip, type MerchantClass } from './merchant-ships'
+import { registeredMerchant, merchantShip, type MerchantClass } from './merchant-ships'
 import { ABILITIES, GOOD_IDS, PORT_IDS, type AbilityId, type GoodId, type PortId } from './data'
 import { legacyPirateSeed, RAIDER_PROFILES, type RaiderProfile } from './raiders'
 import type { GameState } from './model'
@@ -190,7 +190,7 @@ export const COMMANDER_NAMES: Record<Commander,string> = {
 
 function object(v:unknown):v is Record<string,unknown> { return v !== null && typeof v === 'object' && !Array.isArray(v) }
 const integer = (v:unknown):v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
-export const prizeProfile = (kind:string) => RAIDER_PROFILES.find(foe=>foe.id===kind) ?? Object.values(MERCHANT_SHIPS).find(merchant=>merchant.id===kind)
+export const prizeProfile = (kind:string) => RAIDER_PROFILES.find(foe=>foe.id===kind) ?? registeredMerchant(kind)
 export function validPrizeTerms(v:unknown, profile:{hull:number} | undefined): v is PrizeTerms {
   return !!profile && object(v) && typeof v.hull === 'number' && Number.isFinite(v.hull) && v.hull > 0 &&
     v.hull <= profile.hull && (v.boardedGold === undefined || integer(v.boardedGold)) && ['unasked','accepted','refused'].includes(String(v.offer))

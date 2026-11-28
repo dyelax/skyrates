@@ -1,16 +1,16 @@
 import { PORT_IDS, type PortId } from './data'
 import { CITY_ECONOMY } from './city-economy'
 import { WORLD_PORTS } from './world-coordinates'
-import { MERCHANT_SHIPS, merchantShip } from './merchant-ships'
+import { MERCHANT_SHIPS, merchantShip, merchantFitting } from './merchant-ships'
 import { legacyPirateSeed, RAIDER_PROFILES } from './raiders'
 import type { WorldFlight, WorldTraffic } from './world-flight'
 import type { Point } from './battle-model'
 
 export type Faction = PortId | 'pirates'
 export type PoliticalStanding = Partial<Record<Faction,number>>
-export type PoliticalCause = 'piracy' | 'rescue' | 'seizure'
+export type PoliticalCause = 'piracy' | 'rescue' | 'seizure' | 'defection'
 export type PoliticalDeed = { kind:PoliticalCause; faction:Faction; region:PortId; ship:string; delta:number }
-export interface Skirmish { attacker:string; defender:string; age:number; volleys:number }
+export interface Skirmish { attacker:string; defender:string; age:number; volleys:number; firedAt?:number }
 export const factionName = (id:Faction) => id === 'pirates' ? 'Free pirates' : CITY_ECONOMY[id].district
 export function factionRelation(a:Faction,b:Faction): 'allied' | 'neutral' | 'hostile' {
   if (a === b) return 'allied'
@@ -44,9 +44,10 @@ export function stampShip(f:WorldFlight,actor:WorldTraffic) {
 const civicFits = {sunstep:MERCHANT_SHIPS['lane-0'],glasshouse:MERCHANT_SHIPS['lane-1'],copperfall:MERCHANT_SHIPS['lane-2'],meridian:MERCHANT_SHIPS['lane-3']}
 export function civicFit(flight:WorldFlight,actor:WorldTraffic) {
   const canonical = merchantShip(actor.id)
-  if (canonical) return canonical
-  const fit = civicFits[shipIdentity(actor,flight).region]
-  return {...fit,name:actor.name}
+  const region=shipIdentity(actor,flight).region
+  const patrol=actor.id.startsWith('harbor:') && actor.id.endsWith(':1')
+  const fit = canonical ?? (patrol ? MERCHANT_SHIPS[region==='meridian'?'lane-3':'lane-1'] : civicFits[region])
+  return {...merchantFitting(fit,actor.riskBand ?? homeRiskBand(shipOrigin(actor,flight))),name:actor.name}
 }
 export function trafficArmament(flight:WorldFlight,actor:WorldTraffic) {
   if (actor.kind !== 'raider') return civicFit(flight,actor)
@@ -60,7 +61,6 @@ export const validStanding = (v:unknown) => v === undefined || (v !== null && ty
   !Array.isArray(v) && Object.entries(v).every(([k,n])=>(k==='pirates'||PORT_IDS.includes(k as PortId)) && Number.isInteger(n) && Math.abs(n)<=10))
 
 import type { GameState, BattleResult } from './model'
-import { hasCaptainPerk } from './prize-command'
 import { carryPrizeGold } from './harbor-stores'
 
 function participants(state:GameState) {
@@ -74,7 +74,7 @@ function changeStanding(state:GameState, deed:PoliticalDeed) {
   standing[deed.faction]=Math.max(-10, Math.min(10,before+deed.delta))
   state.politicalDeeds=[deed,...(state.politicalDeeds ?? [])].slice(0,30)
   if (state.voyage?.flight) state.voyage.flight.standing={...standing}
-  const action={piracy:'Attacked',rescue:'Defended',seizure:'Seized'}[deed.kind]
+  const action={piracy:'Attacked',rescue:'Defended',seizure:'Seized',defection:'Accepted the defection of'}[deed.kind]
   state.log.unshift({day:state.day,text:action+' '+deed.ship+' in '+factionName(deed.region)+' skies. '+factionName(deed.faction)+' standing '+(deed.delta>0?'+':'')+deed.delta+'.'})
 }
 export function recordPiracy(state:GameState) {
@@ -84,9 +84,9 @@ export function recordPiracy(state:GameState) {
 }
 export function recordVesselTaking(state:GameState,voluntary:boolean) {
   const p=participants(state)
-  if (voluntary || !p) return
+  if (!p) return
   const region=nearestRegion(p.actor.ship)
-  changeStanding(state,{kind:'seizure',region,faction:region,ship:p.actor.name,delta:hasCaptainPerk(state,'readRoom')?-1:-2})
+  changeStanding(state,{kind:voluntary?'defection':'seizure',region,faction:shipIdentity(p.actor,p.flight).faction,ship:p.actor.name,delta:-2})
 }
 export function settleShipGold(state:GameState,share:'full'|'half') {
   const p=participants(state)

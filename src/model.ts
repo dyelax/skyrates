@@ -1,5 +1,6 @@
 import { bankPrizeGold, type HarborStores } from './harbor-stores'
-import type { PoliticalStanding, PoliticalDeed } from './world-factions'
+import { joinRescue } from './world-skirmishes'
+import { shipIdentity, trafficArmament, civicFit, recordPiracy, validStanding, type PoliticalStanding, type PoliticalDeed } from './world-factions'
 import { merchantShip } from './merchant-ships'
 import {
   startWorldPursuit,
@@ -172,7 +173,7 @@ export type Command =
   | { type: 'setWaypoint' | 'dockFlight'; id:number; port: PortId }
   | { type: 'hailFlight'; id:number; contact:string; manual?:boolean }
   | { type: 'leaveMerchant'; id:number }
-  | { type: 'attackMerchant'; id:number; contact:string }
+  | { type: 'attackMerchant' | 'aidShip'; id:number; contact:string }
   | { type: 'tender'; help: boolean }
   | { type: 'resolveBattle'; id: number; result: BattleResult; hull: number; enemyHull?: number }
   | { type: 'upgrade'; upgrade: UpgradeId }
@@ -582,6 +583,7 @@ function flightFor(state: GameState, leg: Voyage, departureDay: number, previous
     encounter: leg.phase === 'battle' || leg.phase === 'raider' || leg.phase === 'prize' ? 'raiders' : encounter,
     load: cargoUsed(state) / state.ship.hold,
     safe,
+    standing:state.standing,
     previous,
   })
 }
@@ -597,6 +599,7 @@ export function worldAtBerth(state: GameState): WorldFlight {
       weather: routeWeather(state.port, state.port, state.day),
       encounter: 'none',
       safe: state.voyageCount === 0,
+      standing:state.standing,
     })
   )
 }
@@ -627,7 +630,10 @@ export function checkpointFlight(
     snapshot.elapsed < previous.elapsed ||
     snapshot.distance < previous.distance ||
     previous.spentIds.some(actor => !snapshot.spentIds.includes(actor)) ||
-    snapshot.spentIds.some(actor => !previous.spentIds.includes(actor) && actor !== leg.hailed)
+    snapshot.spentIds.some(id => !previous.spentIds.includes(id) && id !== leg.hailed &&
+      !(previous.skirmish && [previous.skirmish.attacker,previous.skirmish.defender].includes(id) &&
+        !snapshot.traffic.some(a=>a.id===id)) &&
+      !(leg.phase==='battle' && previous.traffic.some(a=>a.id===id && a.behavior==='pursuing')))
   )
     return state
   let next: GameState = { ...state, voyage: { ...leg, flight: structuredClone(snapshot) } }
@@ -661,6 +667,8 @@ function resumeFlight(leg: Voyage) {
   delete leg.pirate
   delete leg.encounterId
   delete leg.aggressor
+  delete leg.rescueFor
+  if (leg.flight) delete leg.flight.playerTarget
 }
 
 function hailShip(state: GameState, leg: Voyage, id: string, manual: boolean): boolean {
@@ -680,8 +688,13 @@ function hailShip(state: GameState, leg: Voyage, id: string, manual: boolean): b
     const actor = sky.traffic.find(ship => ship.id === id)!
     actor.behavior = 'watching'
     leg.phase = 'raider'
-    leg.pirate = rollPirate(state.pirateSeed, leadPatrol ? leg.id : legacyPirateSeed(id), appraise(state).exposedValue)
+    leg.pirate = rollPirate(state.pirateSeed, leadPatrol ? leg.id : legacyPirateSeed(id), appraise(state).exposedValue,actor.riskBand)
+    actor.raiderClass=leg.pirate.opponent
     state.notice = 'A raider signals its toll.'
+  } else if (contact.kind==='warden') {
+    leg.aggressor='defense'
+    if (!startWorldPursuit(sky,id) || !armWorldBattle(state,leg)) return false
+    state.notice='A faction patrol has opened fire over your standing.'
   } else {
     leg.phase = 'merchant'
     state.notice = ''
@@ -689,25 +702,36 @@ function hailShip(state: GameState, leg: Voyage, id: string, manual: boolean): b
   return true
 }
 
+function actorFor(leg:Voyage|undefined|null) {
+  return leg?.flight?.traffic.find(a=>a.id===leg.hailed)
+}
+function merchantFor(leg:Voyage|undefined|null) {
+  const actor=actorFor(leg)
+  if (leg?.flight && actor?.kind==='merchant') return civicFit(leg.flight,actor)
+  return leg?.aggressor==='player' ? merchantShip(leg.hailed) : undefined
+}
 export function worldOpponent(state: GameState) {
   const leg = state.voyage
-  const merchant = leg?.aggressor === 'player' ? merchantShip(leg.hailed) : undefined
-  return merchant ?? raiderToll(state).profile
+  const merchant=merchantFor(leg)
+  if (merchant) return merchant
+  if (leg?.pirate) return raiderToll(state).profile
+  const actor=actorFor(leg)
+  if (actor && leg?.flight) return trafficArmament(leg.flight,actor)
+  throw new Error('The encounter has no opponent.')
 }
 export function worldCombatLoad(state: GameState) {
   const leg = state.voyage
   if (!leg) return
-  const merchant = leg.aggressor === 'player' ? merchantShip(leg.hailed) : undefined
-  const manifest = merchant
-    ? { ...merchant.cargo }
-    : leg.pirate
-      ? prizeManifest(state, leg.pirate.opponent, encounterId(leg))
-      : undefined
+  const merchant=merchantFor(leg)
+  const actor=actorFor(leg)
+  const pirate=leg.pirate?.opponent ?? (actor?.kind==='raider' && leg.flight
+    ? RAIDER_PROFILES.find(p=>p.id===trafficArmament(leg.flight!,actor).id)?.id : undefined)
+  const manifest = merchant ? {...merchant.cargo} : pirate ? prizeManifest(state,pirate,encounterId(leg)) : undefined
   return manifest ? { manifest, free: state.ship.hold - cargoUsed(state) } : undefined
 }
 
 function armWorldBattle(state: GameState, leg: Voyage): boolean {
-  if (!leg.flight || !leg.hailed || (!leg.pirate && !merchantShip(leg.hailed))) return false
+  if (!leg.flight || !leg.hailed || !actorFor(leg)) return false
   const ship = buildShip(
     leg.flight.player,
     leg.flight.player.heading,
@@ -726,6 +750,8 @@ function armWorldBattle(state: GameState, leg: Voyage): boolean {
     leg.battle,
   )
   if (!battle) return false
+  if (!leg.battle) battle.enemy.hull=Math.max(1,battle.enemy.maxHull-(actorFor(leg)?.wounds??0))
+  leg.flight.playerTarget=leg.hailed
   leg.phase = 'battle'
   leg.battle = battle
   return true
@@ -772,6 +798,19 @@ function applyVoyageCommand(state: GameState, action: Command): boolean {
       return true
     case 'hailFlight':
       return voyage.id === action.id && hailShip(state, voyage, action.contact, !!action.manual)
+    case 'aidShip': {
+      if (!voyage.flight || voyage.id!==action.id || voyage.phase!=='underway') return false
+      const victim=joinRescue(voyage.flight,action.contact)
+      if (!victim) return false
+      voyage.encounterId=Math.max(voyage.id,(state.lastEncounterId??0)+1)
+      state.lastEncounterId=voyage.encounterId
+      voyage.hailed=action.contact
+      voyage.aggressor='defense'
+      voyage.rescueFor=victim
+      if (!armWorldBattle(state,voyage)) return false
+      record(state,'Answered the distress signal and engaged '+actorFor(voyage)!.name+'.')
+      return true
+    }
     case 'attackMerchant': {
       if (
         !voyage.flight ||
@@ -790,6 +829,7 @@ function applyVoyageCommand(state: GameState, action: Command): boolean {
       voyage.aggressor = 'player'
       delete voyage.pirate
       if (!armWorldBattle(state, voyage)) return false
+      recordPiracy(state)
       record(state, 'Raised hostile colors against the ' + worldOpponent(state).name + '.')
       return true
     }
@@ -1389,14 +1429,16 @@ function validVoyage(value: unknown, currentPort: unknown, voyageCount: unknown)
       (value.prepaidDays === undefined || integer(value.prepaidDays)) &&
       (value.encounterId === undefined || integer(value.encounterId,1)) &&
       (value.hailed === undefined || typeof value.hailed === 'string' && value.hailed.length > 0) &&
-      (value.aggressor === undefined || value.aggressor === 'player' && ['battle','prize'].includes(String(value.phase))) &&
+      (value.aggressor === undefined || ['player','defense'].includes(String(value.aggressor)) && ['battle','prize'].includes(String(value.phase))) &&
+      (value.rescueFor===undefined || typeof value.rescueFor==='string' && value.aggressor==='defense' && value.phase==='battle') &&
       (value.waypoint === undefined || value.waypoint === null || value.waypoint === value.to) &&
       typeof value.phase === 'string' &&
       ['underway', 'merchant', 'tender', 'raider', 'battle', 'prize'].includes(value.phase) &&
       (value.battle === undefined || (value.phase === 'battle' && validCombatCheckpoint(value.battle))) &&
       (value.phase === 'prize'
-        ? validPrizeTerms(value.prize, value.aggressor === 'player' ? merchantShip(String(value.hailed)) :
-          RAIDER_PROFILES.find(p => p.id === (value.pirate as PirateTerms | undefined)?.opponent))
+        ? validPrizeTerms(value.prize, merchantFor(value as unknown as Voyage) ??
+          RAIDER_PROFILES.find(p => p.id === (value.pirate as PirateTerms | undefined)?.opponent) ??
+          (actorFor(value as unknown as Voyage) && value.flight ? trafficArmament(value.flight as WorldFlight,actorFor(value as unknown as Voyage)!) : undefined))
         : value.prize === undefined))
   )
 }
@@ -1457,6 +1499,8 @@ function validSave(value: unknown): value is GameState {
     !integer(value.xp) ||
     !integer(value.tradeProfitRemainder) ||
     value.tradeProfitRemainder >= TRADE_PROFIT_PER_XP ||
+    !validStanding(value.standing) ||
+    (value.politicalDeeds!==undefined && (!Array.isArray(value.politicalDeeds) || value.politicalDeeds.length>30 || !value.politicalDeeds.every(d=>object(d) && ['rescue','piracy','seizure','defection'].includes(String(d.kind)) && (isPort(d.faction)||d.faction==='pirates') && isPort(d.region) && typeof d.ship==='string' && typeof d.delta==='number' && Number.isInteger(d.delta) && Math.abs(d.delta)<=10))) ||
     !integer(value.notoriety) ||
     !integer(value.voyageCount) ||
     (!integer(value.level,1) || value.level > LAST_CAPTAIN_LEVEL ||
@@ -1567,7 +1611,7 @@ export function loadGame(storage?: Pick<Storage, 'getItem'>): GameState {
           const wealth = appraise(value).exposedValue
           if (leg.pirate !== undefined) {
             if (!validPirateTerms(leg.pirate, wealth)) return initialState()
-          } else if (leg.phase === 'raider' || (leg.phase === 'battle' && leg.aggressor !== 'player')) {
+          } else if (leg.phase === 'raider' || (leg.phase === 'battle' && !leg.aggressor)) {
             // A returning captain may have already seen the previous release's quote.
             leg.pirate = legacyPirateTerms(wealth)
           }
