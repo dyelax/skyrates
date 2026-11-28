@@ -58,3 +58,59 @@ export function engagedWithPlayer(flight:WorldFlight,actor:WorldTraffic) {
 }
 export const validStanding = (v:unknown) => v === undefined || (v !== null && typeof v === 'object' &&
   !Array.isArray(v) && Object.entries(v).every(([k,n])=>(k==='pirates'||PORT_IDS.includes(k as PortId)) && Number.isInteger(n) && Math.abs(n)<=10))
+
+import type { GameState, BattleResult } from './model'
+import { hasCaptainPerk } from './prize-command'
+import { carryPrizeGold } from './harbor-stores'
+
+function participants(state:GameState) {
+  const leg=state.voyage, flight=leg?.flight
+  const actor=flight?.traffic.find(a=>a.id===leg?.hailed)
+  return leg && flight && actor ? {leg,flight,actor} : undefined
+}
+function changeStanding(state:GameState, deed:PoliticalDeed) {
+  const standing=state.standing ??= {}
+  const before=standing[deed.faction] ?? 0
+  standing[deed.faction]=Math.max(-10, Math.min(10,before+deed.delta))
+  state.politicalDeeds=[deed,...(state.politicalDeeds ?? [])].slice(0,30)
+  if (state.voyage?.flight) state.voyage.flight.standing={...standing}
+  const action={piracy:'Attacked',rescue:'Defended',seizure:'Seized'}[deed.kind]
+  state.log.unshift({day:state.day,text:action+' '+deed.ship+' in '+factionName(deed.region)+' skies. '+factionName(deed.faction)+' standing '+(deed.delta>0?'+':'')+deed.delta+'.'})
+}
+export function recordPiracy(state:GameState) {
+  const p=participants(state)
+  if (!p) return
+  changeStanding(state,{kind:'piracy',region:nearestRegion(p.actor.ship),faction:shipIdentity(p.actor,p.flight).faction,ship:p.actor.name,delta:-3})
+}
+export function recordVesselTaking(state:GameState,voluntary:boolean) {
+  const p=participants(state)
+  if (voluntary || !p) return
+  const region=nearestRegion(p.actor.ship)
+  changeStanding(state,{kind:'seizure',region,faction:region,ship:p.actor.name,delta:hasCaptainPerk(state,'readRoom')?-1:-2})
+}
+export function settleShipGold(state:GameState,share:'full'|'half') {
+  const p=participants(state)
+  if (!p) return 0
+  const purse=shipIdentity(p.actor,p.flight).gold
+  const amount=share==='full'?purse:Math.floor(purse/2)
+  p.actor.purse=0
+  carryPrizeGold(state,amount)
+  return amount
+}
+export function finishFactionFight(state:GameState,outcome:BattleResult) {
+  const p=participants(state)
+  if (!p) return
+  const {leg,flight,actor}=p
+  const victim=flight.traffic.find(a=>a.id===leg.rescueFor)
+  if (victim && ['surrendered','boarded','enemyWreck','won'].includes(outcome)) {
+    changeStanding(state,{kind:'rescue',region:nearestRegion(victim.ship),faction:shipIdentity(victim,flight).faction,ship:victim.name,delta:2})
+  }
+  if (leg.battle && !['enemyWreck','won','mutualWreck'].includes(outcome)) actor.wounds=Math.max(0,leg.battle.enemy.maxHull-leg.battle.enemy.hull)
+  delete leg.rescueFor
+  delete flight.playerTarget
+  // A settled primary leaves the encounter. Its supporting ships stand down too.
+  for (const other of flight.traffic) if (other!==actor && other.behavior==='pursuing') {
+    other.behavior='sailing'
+    other.clearSeconds=0
+  }
+}
