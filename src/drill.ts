@@ -95,6 +95,6 @@ export const COACH: Record<DrillStage, { chapter: string; title: string; text: s
   debrief: {
     chapter: 'Watch exercise complete',
     title: 'Cleared for the skyway',
-    text: 'Their crew yielded with the hull afloat. In the skyways, boarding brings their full purse aboard. You can take cargo and scuttle the hull, or commission it with a captain. Dock to bank the gold.',
+    text: 'Their crew yielded with the hull afloat. Boarding lets you stow as much of their full purse as your hold can carry. You can take cargo and scuttle the hull, or commission it with a captain. Take prize chests to a port market and sell them for crowns.',
   },
 }
