@@ -566,7 +566,11 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
     }
     read('air').textContent =
       flight.weather.knots + ' kn ' + flight.weather.bearing + ' · ' + flight.weather.summary
-    if (state.prizeCargo) read('distance').textContent += ` · Prize ${state.prizeCargo.cost} cr · ${state.ship.hold-cargoUsed(state)} spaces free`
+    if (underway || state.prizeCargo) {
+      const used = cargoUsed(state) + (battle?.salvage ? recovered(battle.salvage) : 0)
+      read('distance').textContent += ` · Hold ${used}/${state.ship.hold}`
+      if (state.prizeCargo) read('distance').textContent += ` · Prize ${state.prizeCargo.cost} cr`
+    }
     read('throttle').textContent = throttleNames[throttle]
     read('speed').textContent = Math.round(Math.hypot(p.vx, p.vy)) + ' m/s'
     root.classList.toggle('moored', !underway)

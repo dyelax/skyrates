@@ -16,6 +16,8 @@ Press **M** or tap the radar icon to toggle the north-up mini-map. **Region** sh
 
 Between ports, look for orchard terraces, glass gardens, work yards and survey stations. Settlements near a regional boundary borrow buildings and colors from both neighbors. Ferries work short routes, and local ships circle the islands they serve. A merchant can exchange signals. A nearby raider can demand cargo or crowns while you keep control of the helm. Payment buys passage past that ship. Refusing starts a pursuit. Fire a broadside in the navigation view, board by bringing the rails together, or open enough distance to escape. You can also choose to raise hostile colors against a merchant. Defense bounties apply to raiders that attacked you.
 
+A wreck offers half its marked purse. Boarding offers the whole purse. Prize chests share the hold with trade goods, with ten crowns of value to a space. At a port market you can sell the chests or store them locally. At the shipyard, compare sail speed, turn rate, capacity, armor and guns before spending. Open **Crew** to meet that port’s specialist, train a named hand or have the wounded treated.
+
 ## At battle stations
 
 Harbormaster Vale and the shipyard offer a free Harbor Watch chalk-round exercise. You can cast off from Sunstep immediately for a protected first voyage. Dodge a signaled chalk shot, fire your single port cannon, then make rail contact, push off, and return for the Watch’s surrender. The exercise saves at each lesson. You can skip it or practice again at a shipyard.
