@@ -33,7 +33,7 @@ export interface ServingHand {
 
 export type Commander = 'hired' | 'mate' | 'skipper'
 export interface PrizeManifest { good: GoodId; quantity: number }
-export interface PrizeTerms { hull: number; offer: 'unasked' | 'refused' | 'accepted'; boardedGold?: number }
+export interface PrizeTerms { hull: number; offer: 'unasked' | 'refused' | 'accepted'; boardedGold?: number; offeredGold?: number }
 export interface RegisteredPrize {
   id: number
   port: PortId
@@ -200,7 +200,7 @@ const integer = (v:unknown):v is number => typeof v === 'number' && Number.isSaf
 export const prizeProfile = (kind:string) => RAIDER_PROFILES.find(foe=>foe.id===kind) ?? registeredMerchant(kind)
 export function validPrizeTerms(v:unknown, profile:{hull:number} | undefined): v is PrizeTerms {
   return !!profile && object(v) && typeof v.hull === 'number' && Number.isFinite(v.hull) && v.hull > 0 &&
-    v.hull <= profile.hull && (v.boardedGold === undefined || integer(v.boardedGold)) && ['unasked','accepted','refused'].includes(String(v.offer))
+    v.hull <= profile.hull && (v.boardedGold === undefined || integer(v.boardedGold)) && (v.offeredGold === undefined || (integer(v.offeredGold) && v.offeredGold >= Number(v.boardedGold ?? 0))) && ['unasked','accepted','refused'].includes(String(v.offer))
 }
 
 export function validRegister(v:unknown, voyages:number, primary:AbilityId | null, level:number): v is CommandRegister {

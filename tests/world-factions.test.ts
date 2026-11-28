@@ -57,7 +57,7 @@ test('ship strength and a single visible purse grow across Sunstep distance band
     const restored = reload(s)
     const amount = share === 'full' ? victim.purse! : Math.floor(victim.purse! / 2)
     assert.equal(settleShipGold(restored, share), amount)
-    assert.equal((restored as GameState & { prizeGold: number }).prizeGold, amount)
+    assert.equal(restored.prizeCargo?.cost, amount)
     assert.equal(settleShipGold(reload(restored), share), 0)
   }
 })

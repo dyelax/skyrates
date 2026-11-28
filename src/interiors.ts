@@ -1,4 +1,5 @@
 import { refitCard } from './shipyard-refits'
+import { prizeRoom, PRIZE_VALUE_PER_SPACE } from './harbor-stores'
 import { factionName, shipIdentity, homeRiskBand } from './world-factions'
 import { WORLD_PORTS, patrolStation } from './world-flight'
 import { artwork } from './artwork'
@@ -196,6 +197,12 @@ function warehouse(state: GameState, ui: Controls) {
       <div class="sk-actions">${aboard ? ui.button('Store ' + aboard, () => move('storeCargo', aboard)) : ''}
       ${ashore ? ui.button(load ? 'Load ' + load : 'Hold full', () => move('loadStores', load), { disabled: !load }) : ''}</div></li>`]
   })
+  if (local?.prizes) {
+    const ashore = local.prizes.cost
+    const load = Math.min(ashore,prizeRoom(state))
+    rows.push(`<li><div><h3>Prize chests</h3><p>${local.prizes.quantity} spaces ashore · sale value ${coins(ashore)}</p></div>
+      ${ui.button(load ? 'Load prize cargo · '+coins(load) : 'Hold full', () => ui.act({type:'loadPrize',port:state.port,quote:ashore}),{disabled:!load})}</li>`)
+  }
   return `<details class="sk-fold sk-ledger-fold"><summary>Port warehouse</summary>
     <p>Goods stored here stay at ${PORTS[state.port].name}. Stamped deliveries stay aboard.</p>
     ${rows.length ? '<ul class="sk-offers">' + rows.join('') + '</ul>' : '<p>No loose cargo aboard or in this warehouse.</p>'}</details>`
@@ -205,6 +212,10 @@ function market(state: GameState, ui: Controls) {
   const { side } = ui.settings
   const used = cargoUsed(state)
   const city = CITY_ECONOMY[state.port]
+  const prize = state.prizeCargo
+  const prizeSale = prize ? `<article class="sk-card sk-prize-sale"><div><h2>Prize cargo</h2><p>${prize.quantity} hold spaces · ${state.ship.hold-used} spaces free. The exchange pays ${coins(prize.cost)} for these chests.</p></div>
+    <div class="sk-actions">${ui.button('Sell prize cargo · '+coins(prize.cost),()=>ui.act({type:'sellPrize',port:state.port,quote:prize.cost}))}
+    ${ui.button('Store in this warehouse',()=>ui.act({type:'storePrize',port:state.port,quote:prize.cost}),{secondary:true})}</div></article>` : ''
   const goods = GOOD_IDS.filter(good => side === 'buy' ? !!city.stock[good] : state.cargo[good].quantity > 0)
   const rows = goods.map((good) => {
     const item = GOODS[good]
@@ -243,10 +254,11 @@ function market(state: GameState, ui: Controls) {
       city.market,
       metric('Purse', coins(state.coins)) + metric('Hold', `${used} / ${state.ship.hold}`),
     ) +
+    prizeSale +
     `<div class="sk-layout"><article class="sk-card"><div class="sk-card-head"><h2>Exchange floor</h2><div class="sk-switch" aria-label="Trade direction">
     <button type="button" data-action="${changeSide('buy')}" aria-pressed="${side === 'buy'}">Buy</button>
     <button type="button" data-action="${changeSide('sell')}" aria-pressed="${side === 'sell'}">Sell</button></div></div>
-    ${buyerBook(state, ui)}<details class="sk-fold"><summary>Seasonal market · ${seasonAt(state.day)}</summary>${marketOutlook(state.port,state.day)}</details><ul class="sk-goods">${rows || '<li>Your hold is empty.</li>'}</ul><p>Next exchange posting on day ${nextPosting(state.day)}.</p></article>
+    ${buyerBook(state, ui)}<details class="sk-fold"><summary>Seasonal market · ${seasonAt(state.day)}</summary>${marketOutlook(state.port,state.day)}</details><ul class="sk-goods">${rows || (prize ? '<li>No trade crates aboard.</li>' : '<li>Your hold is empty.</li>')}</ul><p>Next exchange posting on day ${nextPosting(state.day)}.</p></article>
     <aside class="sk-stack">${warehouse(state, ui)}<article class="sk-card"><h2>${city.institution}</h2><p>${city.order.need}</p>${ui.button('Visit ' + city.institution, () => ui.go('civic'), { secondary: true })}</article><details class="sk-fold sk-ledger-fold"><summary>Cargo manifest · ${used} / ${state.ship.hold}</summary>
     ${
       lots.length
@@ -256,8 +268,9 @@ function market(state: GameState, ui: Controls) {
               return `<li><span>${GOODS[good].name}<small>Paid ${coins(lot.cost)} · avg. ${(lot.cost / lot.quantity).toFixed(1)} cr</small></span><strong>× ${lot.quantity}</strong></li>`
             })
             .join('')}</ul>`
-        : '<p class="sk-empty">Your hold is empty.</p>'
+        : prize ? '' : '<p class="sk-empty">Your hold is empty.</p>'
     }
+    ${prize ? `<p>Prize chests · ${prize.quantity} spaces · ${coins(prize.cost)} sale value</p>` : ''}
     ${state.freight ? `<p>Consigned freight aboard for ${PORTS[state.freight.to].name}.</p>` : ''}
     </details><details class="sk-fold sk-ledger-fold"><summary>Market intelligence</summary><p>${city.tradeLead}</p>
     <div class="sk-actions">${ui.button('Compare port quotes', () => ui.go('chart'), { secondary: true })}</div></details></aside></div>`
@@ -683,7 +696,11 @@ function voyage(state: GameState, ui: Controls) {
     line = 'The gunports close. Across the rail, the skipper lowers the colors.'
     copy = `The ${profile.name.toLowerCase()} is afloat with ${leg.prize.hull.toFixed(1)} / ${profile.hull} hull and ${manifest.quantity} crates of ${GOODS[manifest.good].name.toLowerCase()}.
       A commander can take this ship and its cargo to a berth at ${PORTS[leg.to].name}.`
-    if (scuttle) copy += ` The ship’s purse held ${leg.prize.boardedGold} crowns. Prize money goes to the countinghouse at your next port. Take what fits before scuttling an uncommanded ship.`
+    if (scuttle) {
+      const taken = leg.prize.boardedGold!
+      const offered = leg.prize.offeredGold ?? taken
+      copy += ` Stowed prize cargo worth ${taken} of ${offered} crowns. ${cargoUsed(state)}/${state.ship.hold} hold spaces used · ${state.ship.hold-cargoUsed(state)} free. Each space packs up to ${PRIZE_VALUE_PER_SPACE} crowns of prize goods. Sell them at a port market. ${taken < offered ? 'The rest could not fit. ' : ''}Take what fits before scuttling an uncommanded ship.`
+    }
     const owner = leg.flight?.traffic.find(ship => ship.id === leg.hailed)
     const cost = owner && leg.flight ? `Commissioning costs 2 standing with ${factionName(shipIdentity(owner,leg.flight).faction)} under any commander.` : ''
     terms = `<p>${commandReadiness(state)} ${cost}</p><p>${skipper.motive} ${skipper.evidence}</p>`

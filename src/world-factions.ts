@@ -153,8 +153,7 @@ export function settleShipGold(state: GameState, share: 'full' | 'half') {
   const purse = shipIdentity(p.actor, p.flight).gold
   const amount = share === 'full' ? purse : Math.floor(purse / 2)
   p.actor.purse = 0
-  carryPrizeGold(state, amount)
-  return amount
+  return carryPrizeGold(state, amount)
 }
 export function finishFactionFight(state: GameState, outcome: BattleResult) {
   const p = participants(state)

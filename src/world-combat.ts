@@ -11,7 +11,7 @@ import {
 import type { BattleSnapshot } from './battle-state'
 import { alongside, prepareBoarding } from './campaign-boarding'
 import { combatEnding, contactStep, exchangeBlows, hullContact } from './contact-combat'
-import { collectCargo, launchCargo, type SalvageLoad } from './salvage'
+import { collectCargo, launchCargo, recovered, type SalvageLoad } from './salvage'
 import { trafficArmament } from './world-factions'
 import { bearingMounts, dischargeMounts, engagedTarget, fitBowGun } from './world-gunnery'
 import {
@@ -166,7 +166,10 @@ function fightTick(
   if (!other) return
   Object.assign(battle.player, sky.player)
   if (battle.terminal) {
-    if (battle.salvage && load) collectCargo(battle.salvage, load, sky.player, sky.weather.wind, field, dt)
+    if (battle.salvage && load) {
+      collectCargo(battle.salvage, load, sky.player, sky.weather.wind, field, dt)
+      if (load.capacity) sky.load = (load.capacity - load.free + recovered(battle.salvage)) / load.capacity
+    }
     return
   }
   Object.assign(battle.enemy, other.ship)

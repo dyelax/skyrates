@@ -1,5 +1,6 @@
 import { FITTING_LIMIT, validFitting, type FlightFittings } from './flight-fittings'
-import { bankPrizeGold, carryPrizeGold, type HarborStores } from './harbor-stores'
+import { cargoUsed, carryPrizeGold, migratePrizeGold, tradePrizeCargo, PRIZE_VALUE_PER_SPACE, type HarborStores, type PrizeTrade } from './harbor-stores'
+export { cargoUsed } from './harbor-stores'
 import { joinRescue } from './world-skirmishes'
 import { shipIdentity, trafficArmament, civicFit, recordPiracy, finishFactionFight, recordVesselTaking, settleShipGold, validStanding, type PoliticalStanding, type PoliticalDeed } from './world-factions'
 import { fitBowGun } from './world-gunnery'
@@ -125,7 +126,9 @@ export interface GameState {
   port: PortId
   day: number
   coins: number
+  /** Carried by older saves. Converted on first load. */
   prizeGold?: number
+  prizeCargo?: CargoLot
   stores?: HarborStores
   cargo: Record<GoodId, CargoLot>
   ship: Ship
@@ -161,6 +164,7 @@ export const CAMPAIGN_RESULTS: Record<BattleEnding, BattleResult> = {
   victory:'enemyWreck', defeat:'ownWreck', escaped:'escaped', boarded:'surrendered', yielded:'yielded', withdrawn:'withdrawn', mutualWreck:'mutualWreck',
 }
 export type Command =
+  | PrizeTrade
   | { type: 'storeCargo' | 'loadStores'; port: PortId; good: GoodId; quantity: number }
   | { type: 'treatCrew' }
   | ContactCommand
@@ -245,8 +249,10 @@ export function isUnlocked(state: GameState, port: PortId): boolean {
   return PORT_IDS.includes(port) && state.level >= PORTS[port].requiredLevel
 }
 
-export function cargoUsed(state: GameState): number {
-  return GOOD_IDS.reduce((used, good) => used + state.cargo[good].quantity, 0)
+function updateFlightLoad(state: GameState) {
+  const flight = state.voyage?.flight ?? state.mooredFlight
+  const salvage = state.voyage?.battle?.salvage
+  if (flight) flight.load = (cargoUsed(state) + (salvage ? recovered(salvage) : 0)) / state.ship.hold
 }
 
 export function priceAt(state: GameState, port: PortId, good: GoodId): Quote {
@@ -496,11 +502,6 @@ function arrive(state: GameState, port: PortId) {
   state.mooredFlight = voyage.flight
   state.port = port
   state.voyage = null
-  const banked = bankPrizeGold(state)
-  if (banked) {
-    record(state, 'Deposited ' + banked + ' prize crowns at the ' + PORTS[port].name + ' countinghouse.')
-    state.pendingNotices.push(state.notice)
-  }
   rememberMarket(state)
   record(state, 'Docked at ' + PORTS[state.port].name + ' after leaving ' + PORTS[previous].name + '.')
   if (state.freight?.to === state.port) {
@@ -653,7 +654,7 @@ export function checkpointBerth(state: GameState, flight: WorldFlight): GameStat
   if (state.voyage || state.drill || !validWorldFlight(flight) || flight.origin !== state.port) return state
   const old = state.mooredFlight
   if (old && (flight.seed !== old.seed || flight.elapsed < old.elapsed)) return state
-  return { ...state, mooredFlight: structuredClone(flight) }
+  return { ...state, mooredFlight: { ...structuredClone(flight), load:cargoUsed(state)/state.ship.hold } }
 }
 
 export function checkpointFlight(
@@ -701,6 +702,7 @@ export function checkpointFlight(
       next.notice = 'Their signal falls astern.'
     }
   }
+  updateFlightLoad(next)
   return next
 }
 
@@ -772,7 +774,7 @@ export function worldCombatLoad(state: GameState) {
   const pirate=leg.pirate?.opponent ?? (actor?.kind==='raider' && leg.flight
     ? RAIDER_PROFILES.find(p=>p.id===trafficArmament(leg.flight!,actor).id)?.id : undefined)
   const manifest = merchant ? {...merchant.cargo} : pirate ? prizeManifest(state,pirate,encounterId(leg)) : undefined
-  return manifest ? { manifest, free: state.ship.hold - cargoUsed(state) } : undefined
+  return manifest ? { manifest, free: state.ship.hold - cargoUsed(state), capacity:state.ship.hold } : undefined
 }
 
 function armWorldBattle(state: GameState, leg: Voyage): boolean {
@@ -1013,18 +1015,19 @@ function finishBattle(state: GameState, action: Extract<Command,{type:'resolveBa
     if (wounds > 0) state.ship.wounds = wounds
   }
   const prizeLost = outcome === 'ownWreck' || outcome === 'mutualWreck' || outcome === 'lost'
-    ? state.prizeGold ?? 0 : 0
+    ? state.prizeCargo?.cost ?? 0 : 0
   if (prizeLost) {
-    delete state.prizeGold
-    record(state, 'Lost ' + prizeLost + ' unbanked prize crowns with the ship.')
+    delete state.prizeCargo
+    record(state, 'Lost prize cargo valued at ' + prizeLost + ' crowns with the ship.')
     state.pendingNotices.push(state.notice)
   }
   state.ship.hull = Math.min(state.ship.maxHull, Math.max(1, Math.ceil(ourHull)))
   if (outcome === 'surrendered') {
+    const available = physical && actor && leg.flight ? shipIdentity(actor,leg.flight).gold : 0
     const prizeGold = physical ? settleShipGold(state,'full') : 0
     leg.phase = 'prize'
     leg.prize = { hull: theirHull, offer: 'unasked',
-      ...(leg.battle?.boarding?.locked ? { boardedGold: prizeGold } : {}) }
+      ...(leg.battle?.boarding?.locked ? { boardedGold: prizeGold, offeredGold:available } : {}) }
     delete leg.battle
     state.notoriety++
     if (defense) experience(state,12)
@@ -1036,18 +1039,19 @@ function finishBattle(state: GameState, action: Extract<Command,{type:'resolveBa
     case 'enemyWreck':
       state.notoriety++
       if (defense) {
-        if (!physical) carryPrizeGold(state,25)
         experience(state,12)
       }
       {
         const manifest = worldCombatLoad(state)!.manifest
-        const prizeGold = physical ? settleShipGold(state,'half') : 0
         const pickup = leg.battle?.salvage
         const qty = pickup ? Math.max(0, Math.min(recovered(pickup), dropCount(manifest), state.ship.hold - cargoUsed(state))) : 0
         if (qty > 0) addCargo(state.cargo[manifest.good], qty, 0)
+        const available = physical && actor && leg.flight ? Math.floor(shipIdentity(actor,leg.flight).gold / 2) : defense ? 25 : 0
+        const taken = physical ? settleShipGold(state,'half') : carryPrizeGold(state,available)
         const report = pickup ? ' ' + salvageLabel(salvageReceipt(manifest, qty)) : ''
-        record(state, 'The ' + profile.name + ' sank.' + (defense && !physical ? ' Earned the 25-crown defense award.' : '') +
-          (prizeGold ? ` Recovered ${prizeGold} crowns from the wreck to deposit at the next port.` : '') + report)
+        const missed = available - taken
+        record(state, 'The ' + profile.name + ' sank.' + report +
+          (available ? ` Stowed prize cargo worth ${taken} crowns.${missed ? ' Hold full; left '+missed+' crowns of prize cargo behind.' : ''}` : ''))
       }
       break
     case 'lost':
@@ -1192,6 +1196,18 @@ function applyBuyerCommand(state: GameState, action: BuyerCommand): boolean {
 
 function applyDockCommand(state: GameState, action: Command): boolean {
   switch (action.type) {
+    case 'sellPrize':
+    case 'storePrize':
+    case 'loadPrize': {
+      const moved = tradePrizeCargo(state,action)
+      if (!moved) return false
+      const where = PORTS[state.port].name
+      const text = action.type === 'sellPrize' ? `Sold prize cargo for ${moved} crowns at ${where}.`
+        : action.type === 'storePrize' ? `Stored prize cargo worth ${moved} crowns in the ${where} warehouse.`
+        : `Loaded prize cargo worth ${moved} crowns from the ${where} warehouse.`
+      record(state,text)
+      return true
+    }
     case 'treatCrew': {
       if (!state.ship.wounds) return false
       delete state.ship.wounds
@@ -1448,6 +1464,7 @@ export function act(state: GameState, command: Command): GameState {
     }
   }
   reconcileBuyerCargo(next)
+  updateFlightLoad(next)
   return next
 }
 
@@ -1551,6 +1568,10 @@ function validCargoLot(lot: unknown): lot is CargoLot {
     && remainingCargoCost({quantity: basis.quantity, cost: basis.cost}, lot.quantity) === lot.cost
 }
 
+function validPrizeLot(lot: unknown): lot is CargoLot {
+  return validCargoLot(lot) && lot.cost > 0 && lot.quantity === Math.ceil(lot.cost / PRIZE_VALUE_PER_SPACE) && !lot.basis
+}
+
 function validSave(value: unknown): value is GameState {
   if (
     !object(value) ||
@@ -1610,10 +1631,11 @@ function validSave(value: unknown): value is GameState {
   if (!validExchange(value.exchange, value.day)) return false
   if (!validShip(value.ship) || !object(value.cargo) || !object(value.pricesSeen)) return false
   if (value.prizeGold !== undefined && !integer(value.prizeGold)) return false
+  if (value.prizeCargo !== undefined && !validPrizeLot(value.prizeCargo)) return false
   if (value.stores !== undefined && (!object(value.stores) || !Object.entries(value.stores).every(([port, goods]) =>
-    isPort(port) && object(goods) && Object.entries(goods).every(([good, lot]) => GOOD_IDS.includes(good as GoodId) && validCargoLot(lot))))) return false
+    isPort(port) && object(goods) && Object.entries(goods).every(([good, lot]) => (good === 'prizes' ? validPrizeLot(lot) : GOOD_IDS.includes(good as GoodId) && validCargoLot(lot)))))) return false
   const cargo = value.cargo
-  let quantity = 0
+  let quantity = value.prizeCargo?.quantity ?? 0
   for (const good of GOOD_IDS) {
     const lot = cargo[good]
     if (!validCargoLot(lot)) return false
@@ -1678,6 +1700,10 @@ export function loadGame(storage?: Pick<Storage, 'getItem'>): GameState {
       const legacyContacts = object(value) && value.version === 1 && value.contacts === undefined
       if (legacyContacts) value.contacts = {}
       if (validSave(value)) {
+        if (value.prizeGold !== undefined) {
+          const excess = migratePrizeGold(value)
+          if (excess) record(value, `Your earlier prize was packed for sale. The ${PORTS[value.port].name} warehouse holds the excess, worth ${excess} crowns.`)
+        }
         const leg = value.voyage
         if (leg) {
           const wealth = appraise(value).exposedValue
@@ -1704,6 +1730,7 @@ export function loadGame(storage?: Pick<Storage, 'getItem'>): GameState {
           armWorldBattle(value,leg)
         }
         if (legacyContacts) for (const port of value.exchange.orders) witnessCityOrder(value, port)
+        updateFlightLoad(value)
         return value
       }
     }

@@ -17,10 +17,12 @@ import { WORLD_STEP } from '../src/world-flight'
 
 const reload = (s: GameState) => loadGame({ getItem: () => JSON.stringify(s) })
 
-function encounter(heading = 0, offset = { x: 0, y: 29 }) {
+function encounter(heading = 0, offset = { x: 0, y: 29 }, hold = 12, freight = 0) {
   let s = initialState(7)
   s.voyageCount = 2
   s.tender = 'passed'
+  s.ship.hold = hold
+  s.cargo.glass = { quantity: freight, cost: freight * 11 }
   s = act(s, { type: 'sail', to: 'glasshouse' })
   const sky = s.voyage!.flight!,
     target = sky.traffic.find((a) => a.id === sky.contactId)!
@@ -166,7 +168,7 @@ test('wreck and boarding salvage the same purse once at half and full value', ()
     }
     const settled = reload(act(ready, settle))
     assert.equal(settled.coins, start.coins)
-    assert.equal(settled.prizeGold, boarded ? 18 : 9)
+    assert.equal(settled.prizeCargo?.cost, boarded ? 18 : 9)
     assert.equal(act(settled, settle), settled)
   }
 })
@@ -187,4 +189,31 @@ test('a fourth investment improves one signed offer; hostile deeds can lower the
   state.voyage = voyage
   assert.ok(state.command.perks.includes('charter'))
   assert.ok(Math.abs(skipperTerms(state, id).chance - Math.min(0.95, base)) < 1e-8)
+})
+
+test('the same physical purse fills an ordinary, packed or expanded hold and charges the resumed flight before a reload', () => {
+  for (const [hold, sealed, taken] of [
+    [12, 12, 0],
+    [12, 11, 10],
+    [16, 11, 28],
+  ]) {
+    const state = encounter(0, { x: 0, y: 29 }, hold, sealed),
+      leg = state.voyage!,
+      sky = leg.flight!,
+      snap = leg.battle!
+    sky.traffic.find((a) => a.id === leg.hailed)!.purse = 28
+    snap.boarding = { progress: 1, locked: true }
+    snap.enemyCrew = 0
+    snap.terminal = 'boarded'
+    const id = encounterId(leg)
+    const ready = checkpointFlight(state, leg.id, sky, snap)
+    const surrendered = reload(act(ready, { type: 'resolveBattle', id, result: 'surrendered', hull: 100 }))
+    assert.equal(surrendered.voyage!.prize!.offeredGold, 28)
+    assert.equal(surrendered.voyage!.prize!.boardedGold, taken)
+    assert.equal(surrendered.prizeCargo?.cost ?? 0, taken)
+    assert.deepEqual(surrendered.command.aboard, state.command.aboard)
+    const released = reload(act(surrendered, { type: 'scuttlePrize', id, crates: 0 }))
+    assert.equal(released.voyage!.flight!.load, (sealed + Math.ceil(taken / 10)) / hold)
+    assert.equal(released.voyage!.phase, 'underway')
+  }
 })

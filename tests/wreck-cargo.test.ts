@@ -83,11 +83,21 @@ test('terminal save resumes the same wreck and awards only the collected part, o
   const target = flight.traffic.find(actor => actor.id === state.voyage!.hailed)!
   const recoveredPurse = Math.floor(shipIdentity(target, flight).gold / 2)
   assert.ok(recoveredPurse > 0)
-  assert.equal(completed.coins, state.coins + recoveredPurse)
+  assert.equal(completed.coins, state.coins)
+  assert.equal(completed.prizeCargo?.cost, recoveredPurse)
   assert.equal(completed.prizeGold, undefined)
   assert.equal(completed.cargo[manifest.good].quantity, state.cargo[manifest.good].quantity + 1)
   assert(completed.log.some((e) => e.text.includes('Recovered 1 of ' + dropCount(manifest))))
   assert.equal(settleThenFlyToPort(completed, resolve), completed)
+  // A physical crate already picked up keeps its reserved space even if
+  // the wreck also contains something the prize counter would buy.
+  const tight = structuredClone(loaded)
+  tight.ship.hold = 1
+  const packed = act(tight,resolve)
+  assert.equal(packed.cargo[manifest.good].quantity,1)
+  assert.equal(packed.prizeCargo,undefined)
+  assert.equal(packed.voyage!.flight!.load,1)
+  assert.match(packed.log[0].text,/Hold full/)
   const wrongGood = structuredClone(picked)
   wrongGood.salvage!.sourceId = 'other'
   assert.equal(checkpointBattle(dead, id, wrongGood), dead)

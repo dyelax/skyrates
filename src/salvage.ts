@@ -23,6 +23,7 @@ export interface SalvageArea {
 export interface SalvageLoad {
   manifest: PrizeManifest
   free: number
+  capacity?: number
 }
 
 const bound = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))

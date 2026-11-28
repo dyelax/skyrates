@@ -47,7 +47,7 @@ export function assessPlaytest(text: string, state: GameState, view: string) {
       reply = `You have ${state.ship.cannons} fitted cannon${state.ship.cannons === 1 ? '' : 's'}. Steer out of the incoming fire line, then turn until a fitted gun bears on the other ship. Short muzzle marks show which loaded guns have a hostile target. Tap Fire or press Space to discharge every marked gun. Each reloads independently, so you can shoot early or hold for a broadside. Copperfall can also fit a bow chaser and build the rails out to 24 guns per side. Practice the sequence at a shipyard.`
     if (!reply && /\b(board|boarding|melee|grapple)\b/i.test(question))
       reply =
-        'Come alongside on either rail and hold position until the boarding lines are fast. You can leave while the lines are going over. Once locked, both ships stop and their crews fight. A boarded ship yields more prize money. Dock to bank it and visit the shipyard to treat wounds.'
+        'Come alongside on either rail and hold position until the boarding lines are fast. You can leave while the lines are going over. Once locked, both ships stop and their crews fight. A boarded ship yields more prize money. Prize chests use hold space. Choose Sell prize cargo at the market for their quoted value, or store them ashore. Visit the shipyard to treat wounds.'
     if (!reply && /\b(wind|squall|weather|drift)\b/i.test(question)) {
       const w = voyageWeather(state)
       reply = `${w.summary}. Wind blows toward ${w.bearing} at ${w.knots} knots. The chart shows the route forecast. In battle, each gun fires straight out from its rail. Wind carries both ships and rounds downwind.`

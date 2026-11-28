@@ -23,7 +23,7 @@ export function describeGame(state: GameState, view: string, place: string): str
     `Weather: ${weather.summary}, wind toward ${weather.bearing} at ${weather.knots} kn`,
     `Captain: level ${state.level}, notoriety ${state.notoriety}, ${state.coins} crowns`,
     `Ship: hull ${ship.hull}/${ship.maxHull}, ${ship.cannons} cannon${ship.cannons === 1 ? '' : 's'}, ${ship.crew} hands including ${ship.veterans} veteran${ship.veterans === 1 ? '' : 's'}`,
-    `Hold: ${cargoUsed(state)}/${ship.hold} crates${cargo ? ' · ' + cargo : ''}`,
+    `Hold: ${cargoUsed(state)}/${ship.hold} spaces${cargo ? ' · ' + cargo : ''}${state.prizeCargo ? ' · prize chests worth '+state.prizeCargo.cost+' cr' : ''}`,
     ...(state.drill ? ['Watch exercise: ' + state.drill] : []),
     ...jobs.map((job) => 'Commission: ' + job),
   ].join('\n')

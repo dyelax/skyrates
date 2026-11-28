@@ -8,7 +8,7 @@ At roughly 2:43 in JuniorForGaming’s opening voyage, a small island is on the 
 
 The App Store preview gives a clearer view of an advanced ship. Around six seconds, thin individual gun bearings appear in a group off the hull. The bearings change with the turn. The mobile tutorial also explicitly cues the player to release the stick to shoot. For Skyrates, separate steering and firing let a pilot hold a curve, wait for another gun to reload, and decide when to discharge. [Publisher’s gameplay preview](https://apps.apple.com/us/app/privateers-pirate-wars/id6759914444) · [Mobile tutorial from 0:58](https://www.youtube.com/watch?v=M98sqNEABco&t=58s)
 
-The harbor makes a short expedition feel complete. The player approaches a recognizable wooden pier around two minutes into the mobile recording, sees the fitted ship at the dock, and departs into the same traffic. In Skyrates, securing prize crowns, unloading cargo at its actual destination, and treating the crew give that return leg a purpose even when the player has no quest to turn in. [Watch the first return to port](https://www.youtube.com/watch?v=M98sqNEABco&t=117s)
+The harbor makes a short expedition feel complete. The player approaches a recognizable wooden pier around two minutes into the mobile recording, sees the fitted ship at the dock, and departs into the same traffic. In Skyrates, selling recovered prize chests at the market or storing them in its local warehouse, delivering freight, and treating the crew give that return leg a purpose even when the player has no quest to turn in. [Watch the first return to port](https://www.youtube.com/watch?v=M98sqNEABco&t=117s)
 
 ## What players wanted to keep
 

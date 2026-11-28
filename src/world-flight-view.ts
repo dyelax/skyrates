@@ -1,3 +1,5 @@
+import { cargoUsed, prizeRoom } from './harbor-stores'
+import { recovered } from './salvage'
 import { shipIdentity, factionName, trafficArmament } from './world-factions'
 import { nearbyRescue } from './world-skirmishes'
 import { mountFlightMinimap } from './world-flight-minimap'
@@ -495,6 +497,10 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
         '</div>'
     else if (battle?.salvage?.remaining) {
       const salvage = battle.salvage
+      const picked = recovered(salvage), free = state.ship.hold - cargoUsed(state) - picked
+      const enemy = flight.traffic.find(actor => actor.id === battle?.worldActor)
+      const offered = enemy ? Math.floor(shipIdentity(enemy,flight).gold / 2) : 0
+      const canStow = Math.min(prizeRoom(state,picked),offered)
       message =
         '<strong>Falling cargo · ' +
         Math.ceil(salvage.remaining) +
@@ -503,8 +509,8 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
         ' / ' +
         salvage.crates.length +
         ' recovered ' +
-        action('skip-salvage', 'Leave cargo') +
-        '</div>'
+        action('skip-salvage', 'Finish salvage') +
+        `</div><small>${free} spaces free · Can stow ${canStow}/${offered} crowns of prize cargo.</small>`
     }
     if (battle && !battle.terminal && (chase || battle.boarding?.locked || distance(battle.player,battle.enemy) < 150)) {
       const progress = Math.round((battle.boarding?.progress ?? 0) * 100)
@@ -538,7 +544,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
     }
     read('air').textContent =
       flight.weather.knots + ' kn ' + flight.weather.bearing + ' · ' + flight.weather.summary
-    if (state.prizeGold) read('distance').textContent += ' · ' + state.prizeGold + ' cr to bank'
+    if (state.prizeCargo) read('distance').textContent += ` · Prize ${state.prizeCargo.cost} cr · ${state.ship.hold-cargoUsed(state)} spaces free`
     read('throttle').textContent = throttleNames[throttle]
     read('speed').textContent = Math.round(Math.hypot(p.vx, p.vy)) + ' m/s'
     root.classList.toggle('moored', !underway)
@@ -952,6 +958,7 @@ export function mountWorldFlight(host: HTMLElement, options: Options) {
       const prev = state,
         was = underway
       state = next
+      flight.load = (next.voyage?.flight ?? next.mooredFlight)?.load ?? cargoUsed(next)/next.ship.hold
       underway = Boolean(next.voyage?.flight)
       const changed = was !== underway || prev.voyage?.id !== next.voyage?.id || prev.port !== next.port
       if (prev.voyage?.phase !== next.voyage?.phase || prev.voyage?.hailed !== next.voyage?.hailed || changed) {
